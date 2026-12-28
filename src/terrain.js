@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm, ridged, smoothstep, hash2, mulberry32, clamp, lerp } from './noise.js';
+import { PLATEAU } from './world.js';
 
 export const WORLD = 3600;           // metres across
 export const N = 600;                // grid cells per side
@@ -46,9 +47,14 @@ function rawHeight(x, z) {
   h += crater(x, z, 70, 23, 0.2, 0.45);
   h += fbm(x * 0.05, z * 0.05, 3, 7) * 0.9;     // fine regolith undulation
 
-  // flat landing zone around the origin
+  // flat landing zone & proving ground around the origin
   const d = Math.hypot(x, z);
-  h = lerp(0.6 + fbm(x * 0.02, z * 0.02, 2, 8) * 0.25, h, smoothstep(140, 360, d));
+  h = lerp(0.6 + fbm(x * 0.02, z * 0.02, 2, 8) * 0.25, h, smoothstep(180, 420, d));
+
+  // sculpted jump-jet training mesa plateau
+  const pd = Math.hypot(x - PLATEAU.x, z - PLATEAU.z);
+  const pm = 1 - smoothstep(PLATEAU.r, PLATEAU.r + 16, pd);
+  h = lerp(h, PLATEAU.h + fbm(x * 0.04, z * 0.04, 2, 19) * 0.2, pm);
 
   // impassable mountain wall at the edge of the world
   const r = Math.max(Math.abs(x), Math.abs(z)) / HALF;

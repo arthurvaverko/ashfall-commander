@@ -64,6 +64,23 @@ export class Sound {
   }
 
   fire() { this._burst(0.55, 900, 60, 0.55); }
+  laser() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(1450, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.14);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 1.4;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.16);
+  }
+  hitConfirm() {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(2400, t + 0.05);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.07);
+  }
   impact(distance) { const v = 0.6 / (1 + distance / 70); if (v > 0.02) setTimeout(() => this._burst(v, 380, 40, 1.1, 0.9), Math.min(distance * 2, 1500)); }
   click() { this._burst(0.08, 3000, 400, 0.08, 1); }
 }

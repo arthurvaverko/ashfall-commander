@@ -1,164 +1,346 @@
-const C1 = '#8fe9ff', C1D = 'rgba(143,233,255,0.28)', C2 = '#ffb347', CR = '#ff5a4a';
-const FONT = '"Rajdhani","Share Tech Mono",ui-monospace,Menlo,Consolas,monospace';
+const C1 = '#8fe9ff';
+const C1M = 'rgba(143,233,255,0.62)';
+const C1D = 'rgba(143,233,255,0.22)';
+const C2 = '#ffb347';
+const CR = '#ff4d3d';
+const FONT = '"Rajdhani","Inter","Segoe UI",ui-monospace,Menlo,monospace';
 
-function txt(g, s, x, y, size, color = C1, align = 'left') {
-  g.font = `600 ${size}px ${FONT}`; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y);
+function txt(g, s, x, y, size, color = C1, align = 'left', weight = 600) {
+  g.font = `${weight} ${size}px ${FONT}`;
+  g.textAlign = align;
+  g.fillStyle = color;
+  g.fillText(s, x, y);
 }
-function bar(g, x, y, w, h, f, color, back = 'rgba(0,0,0,0.45)') {
-  g.fillStyle = back; g.fillRect(x, y, w, h);
-  g.fillStyle = color; g.fillRect(x + 2, y + 2, Math.max(0, (w - 4) * f), h - 4);
-  g.strokeStyle = C1D; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, h);
+
+function panel(g, x, y, w, h, accent = C1D) {
+  g.fillStyle = 'rgba(4,10,16,0.52)';
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = 'rgba(143,233,255,0.16)';
+  g.lineWidth = 1;
+  g.strokeRect(x + 0.5, y + 0.5, w, h);
+  // Crisp left accent bar
+  g.fillStyle = accent;
+  g.fillRect(x, y, 3, h);
+}
+
+function bar(g, x, y, w, h, f, color) {
+  g.fillStyle = 'rgba(255,255,255,0.08)';
+  g.fillRect(x, y, w, h);
+  g.fillStyle = color;
+  g.fillRect(x, y, Math.max(0, w * Math.min(1, Math.max(0, f))), h);
 }
 
 export function drawHUD(g, S) {
-  const { w, h } = S, u = h / 1080;
+  const { w, h } = S;
+  const u = Math.min(w / 1920, h / 1080) * 1.15;
+  const cx = w / 2, cy = h / 2;
+
   g.clearRect(0, 0, w, h);
   g.save();
-  g.shadowColor = 'rgba(80,200,255,0.7)'; g.shadowBlur = 6 * u;
 
-  frame(g, w, h, S);
+  // ---- Subtle 1st-person visor/canopy edges (clean & unobtrusive; hidden in 3rd-person)
+  if (!S.thirdPerson) drawFrame(g, w, h, S);
 
-  // ---- compass tape
-  const cx = w / 2, tw = 560 * u;
-  g.save(); g.beginPath(); g.rect(cx - tw / 2, 18 * u, tw, 54 * u); g.clip();
-  const head = S.heading, span = 110;
+  // ---- Threat Vision tactical tint & scanlines
+  if (S.threatVision) {
+    g.save();
+    const vg = g.createRadialGradient(cx, cy, h * 0.25, cx, cy, h * 0.85);
+    vg.addColorStop(0, 'rgba(0,40,60,0.04)');
+    vg.addColorStop(1, 'rgba(0,30,45,0.34)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(100,220,255,0.03)';
+    for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 1);
+    g.restore();
+  }
+
+  // ---- Enemy / Destructible Target Tactical HUD Brackets
+  drawTargetBrackets(g, w, h, u, S);
+
+  // ---- In-world 3D Objective Waypoint Marker
+  if (S.obj && S.obj.screen) {
+    const [ox, oy] = [S.obj.screen[0] * w, S.obj.screen[1] * h];
+    const sz = 11 * u;
+    g.save();
+    g.strokeStyle = S.obj.color || C1;
+    g.lineWidth = 2 * u;
+    g.translate(ox, oy);
+    g.rotate(Math.PI / 4);
+    g.strokeRect(-sz, -sz, sz * 2, sz * 2);
+    g.fillStyle = S.obj.color || C1;
+    g.fillRect(-3 * u, -3 * u, 6 * u, 6 * u);
+    g.restore();
+    txt(g, `${Math.round(S.obj.dist)}m`, ox, oy + 28 * u, 16 * u, S.obj.color || C1, 'center', 700);
+  }
+
+  // ---- Minimal Top Compass Tape
+  const tw = 440 * u;
+  g.save();
+  g.beginPath(); g.rect(cx - tw / 2, 14 * u, tw, 42 * u); g.clip();
+  const head = S.heading, span = 100;
   for (let d = Math.floor(head - span / 2); d <= head + span / 2; d++) {
     if (d % 5) continue;
-    const x = cx + ((d - head) / span) * tw, b = ((d % 360) + 360) % 360;
-    g.strokeStyle = C1; g.lineWidth = 1.4 * u;
-    g.beginPath(); g.moveTo(x, 20 * u); g.lineTo(x, (b % 15 ? 30 : 38) * u); g.stroke();
-    if (b % 15 === 0) {
+    const x = cx + ((d - head) / span) * tw;
+    const b = ((d % 360) + 360) % 360;
+    g.strokeStyle = b % 15 === 0 ? C1M : C1D;
+    g.lineWidth = 1.2 * u;
+    g.beginPath(); g.moveTo(x, 16 * u); g.lineTo(x, (b % 15 ? 23 : 29) * u); g.stroke();
+    if (b % 30 === 0) {
       const card = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[b];
-      txt(g, card || String(b).padStart(3, '0'), x, 62 * u, (card ? 26 : 18) * u, card ? C2 : C1, 'center');
+      txt(g, card || String(b).padStart(3, '0'), x, 48 * u, (card ? 19 : 14) * u, card ? C2 : C1M, 'center');
     }
   }
   g.restore();
-  g.fillStyle = C2; g.beginPath(); g.moveTo(cx, 76 * u); g.lineTo(cx - 8 * u, 90 * u); g.lineTo(cx + 8 * u, 90 * u); g.fill();
-  txt(g, String(Math.round(head) % 360).padStart(3, '0') + '°', cx, 118 * u, 24 * u, C1, 'center');
+  g.fillStyle = C2;
+  g.beginPath(); g.moveTo(cx, 58 * u); g.lineTo(cx - 5 * u, 66 * u); g.lineTo(cx + 5 * u, 66 * u); g.fill();
 
-  // ---- crosshair
-  g.strokeStyle = C1; g.lineWidth = 2 * u;
-  const r = (S.mode === 'tank' ? 20 : 12) * u;
-  g.beginPath();
-  g.moveTo(cx - r * 2.2, h / 2); g.lineTo(cx - r * 0.7, h / 2); g.moveTo(cx + r * 2.2, h / 2); g.lineTo(cx + r * 0.7, h / 2);
-  g.moveTo(cx, h / 2 - r * 2.2); g.lineTo(cx, h / 2 - r * 0.7); g.moveTo(cx, h / 2 + r * 2.2); g.lineTo(cx, h / 2 + r * 0.7);
-  g.stroke();
-  g.beginPath(); g.arc(cx, h / 2, 2.2 * u, 0, 7); g.fillStyle = C1; g.fill();
+  // ---- Center Reticle (Tank / Suit Hip / Suit Red-Dot Zoom)
+  drawReticle(g, w, h, cx, cy, u, S);
 
-  // ---- ballistic solution (tank)
-  if (S.mode === 'tank' && S.traj) {
-    g.fillStyle = 'rgba(255,179,71,0.6)';
-    for (const p of S.traj.dots) { g.beginPath(); g.arc(p[0] * w, p[1] * h, 2.4 * u, 0, 7); g.fill(); }
-    if (S.traj.pip) {
-      const [px, py] = [S.traj.pip[0] * w, S.traj.pip[1] * h];
-      g.strokeStyle = C2; g.lineWidth = 2.2 * u;
-      g.beginPath(); g.rect(px - 11 * u, py - 11 * u, 22 * u, 22 * u); g.stroke();
-      g.beginPath(); g.moveTo(px - 17 * u, py); g.lineTo(px - 11 * u, py); g.moveTo(px + 17 * u, py); g.lineTo(px + 11 * u, py); g.stroke();
-      txt(g, `${Math.round(S.traj.range)} m   T+${S.traj.tof.toFixed(1)}s`, px + 20 * u, py + 6 * u, 20 * u, C2);
+  // ---- Hit Confirmation Marker
+  if (S.hitMarker > 0) {
+    g.save();
+    g.strokeStyle = `rgba(255,90,70,${Math.min(1, S.hitMarker * 4)})`;
+    g.lineWidth = 2.2 * u;
+    const s1 = 7 * u, s2 = 16 * u;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      g.beginPath(); g.moveTo(cx + dx * s1, cy + dy * s1); g.lineTo(cx + dx * s2, cy + dy * s2); g.stroke();
     }
+    g.restore();
   }
 
-  // ---- prompts / mining
-  if (S.prompt) txt(g, S.prompt, cx, h * 0.68, 26 * u, C2, 'center');
-  S.msgs.forEach((m, i) => txt(g, m.text, cx, h * 0.76 + i * 30 * u, 24 * u, m.color || C1, 'center'));
+  // ---- LEFT SIDE: In-World Tutorial Objective Card (clean, compact)
+  if (S.obj) {
+    const ox = 28 * u, oy = 84 * u, ow = 435 * u, oh = 94 * u;
+    panel(g, ox, oy, ow, oh, S.obj.color || C1);
+    txt(g, `OBJECTIVE  ${S.obj.step}`, ox + 14 * u, oy + 22 * u, 13 * u, S.obj.color || C1, 'left', 700);
+    txt(g, S.obj.title, ox + 14 * u, oy + 44 * u, 20 * u, '#eef9ff', 'left', 700);
+    txt(g, S.obj.hint, ox + 14 * u, oy + 65 * u, 14 * u, C2, 'left', 600);
+    txt(g, S.obj.sub, ox + 14 * u, oy + 83 * u, 13 * u, C1M, 'left', 500);
+  }
 
-  // ---- left panel: vehicle / suit
-  const px = 56 * u, py = h - 250 * u;
-  g.fillStyle = 'rgba(0,12,18,0.45)'; g.fillRect(px - 16 * u, py - 30 * u, 420 * u, 240 * u);
-  g.strokeStyle = C1D; g.strokeRect(px - 16 * u, py - 30 * u, 420 * u, 240 * u);
-  txt(g, S.mode === 'tank' ? 'WARDEN  MK-I  HOVER TANK' : 'EVA  SUIT  TELEMETRY', px, py - 4 * u, 22 * u, C2);
-  txt(g, 'SPEED', px, py + 38 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, `${(S.speed * 3.6).toFixed(0)} km/h`, px + 380 * u, py + 38 * u, 26 * u, C1, 'right');
-  txt(g, 'ALTITUDE', px, py + 70 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, `${S.agl.toFixed(1)} m AGL`, px + 380 * u, py + 70 * u, 26 * u, C1, 'right');
-  txt(g, 'GRAVITY', px, py + 102 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, `${S.grav.toFixed(2)} m/s²`, px + 380 * u, py + 102 * u, 26 * u, C1, 'right');
-  txt(g, 'JET PRESSURE', px, py + 138 * u, 18 * u, C1D.replace('0.28', '0.9'));
-  bar(g, px, py + 146 * u, 380 * u, 16 * u, S.jet, S.jet < 0.2 ? CR : C1);
+  // ---- LEFT BOTTOM: Compact Vehicle / Suit Telemetry
+  const lx = 28 * u, ly = h - 148 * u, lw = 285 * u, lh = 120 * u;
+  panel(g, lx, ly, lw, lh, S.mode === 'tank' ? C1 : C2);
+  txt(g, S.mode === 'tank' ? 'WARDEN MK-II' : 'EVA BATTLE SUIT', lx + 14 * u, ly + 23 * u, 16 * u, S.mode === 'tank' ? C1 : C2, 'left', 700);
+  txt(g, S.thirdPerson ? '3RD PERSON' : '1ST PERSON', lx + lw - 12 * u, ly + 23 * u, 12 * u, C1M, 'right', 600);
+
+  txt(g, `${Math.round(S.speed * 3.6)} km/h`, lx + 14 * u, ly + 49 * u, 21 * u, '#eef9ff', 'left', 700);
+  txt(g, `${S.agl.toFixed(1)}m AGL`, lx + lw - 12 * u, ly + 49 * u, 15 * u, C1M, 'right', 600);
+
+  txt(g, 'JETS', lx + 14 * u, ly + 74 * u, 12 * u, C1M);
+  bar(g, lx + 56 * u, ly + 65 * u, lw - 70 * u, 10 * u, S.jet, S.jet < 0.2 ? CR : C1);
+
   if (S.mode === 'tank') {
-    txt(g, 'O₂', px, py + 188 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, 'RECYCLER NOMINAL ∞', px + 380 * u, py + 188 * u, 20 * u, C1, 'right');
+    txt(g, 'O₂', lx + 14 * u, ly + 102 * u, 12 * u, C1M);
+    txt(g, 'RECYCLER ∞', lx + lw - 12 * u, ly + 102 * u, 13 * u, C1, 'right', 600);
   } else {
-    const low = S.o2 < 0.25, col = low ? (Math.floor(S.time * 4) % 2 ? CR : C2) : C1;
-    txt(g, 'SUIT O₂', px, py + 188 * u, 18 * u, C1D.replace('0.28', '0.9'));
-    txt(g, `${Math.round(S.o2 * 100)}%   ${Math.max(0, Math.round(S.o2Sec / 60 * 10) / 10)} min`, px + 380 * u, py + 188 * u, 22 * u, col, 'right');
-    bar(g, px, py + 196 * u, 380 * u, 12 * u, S.o2, col);
+    const low = S.o2 < 0.25;
+    const oCol = low ? (Math.floor(S.time * 4) % 2 ? CR : C2) : '#6ef5a8';
+    txt(g, 'O₂', lx + 14 * u, ly + 102 * u, 12 * u, oCol);
+    bar(g, lx + 56 * u, ly + 93 * u, lw - 115 * u, 10 * u, S.o2, oCol);
+    txt(g, `${Math.round(S.o2 * 100)}%`, lx + lw - 12 * u, ly + 102 * u, 13 * u, oCol, 'right', 700);
   }
 
-  // ---- right panel: weapon + cargo
-  const rx = w - 56 * u - 380 * u, ry = h - 150 * u;
-  g.fillStyle = 'rgba(0,12,18,0.45)'; g.fillRect(rx - 16 * u, ry - 30 * u, 412 * u, 160 * u);
-  g.strokeStyle = C1D; g.strokeRect(rx - 16 * u, ry - 30 * u, 412 * u, 160 * u);
+  // ---- RIGHT TOP: Minimal Keybind Reference (quiet & clean)
+  const kx = w - 248 * u, ky = 84 * u, kw = 220 * u;
+  const binds = S.mode === 'tank'
+    ? [['WASD', 'Thrust / Strafe'], ['MOUSE', 'Steer & Aim'], ['LMB', '120mm Cannon'], ['SPACE', 'Jump Jets'], ['V', '1st / 3rd View'], ['F', 'Bail Out (EVA)'], ['T', 'Threat Vision']]
+    : [['WASD', 'Move · Shift Run'], ['RMB', 'Red Dot Zoom'], ['LMB', 'Pulse Laser'], ['SPACE', 'Hop / Suit Jets'], ['E', 'Mine Crystals'], ['V', '1st / 3rd View'], ['F', 'Enter Tank'], ['T', 'Threat Vision']];
+  if (S.showHints) {
+    const kh = 24 * u + binds.length * 20 * u;
+    panel(g, kx, ky, kw, kh, C1D);
+    txt(g, 'CONTROLS  [H]', kx + 12 * u, ky + 18 * u, 12 * u, C1M, 'left', 700);
+    binds.forEach(([k, v], i) => {
+      const y = ky + 38 * u + i * 20 * u;
+      txt(g, k, kx + 12 * u, y, 13 * u, C2, 'left', 700);
+      txt(g, v, kx + kw - 10 * u, y, 13 * u, 'rgba(220,242,255,0.82)', 'right', 500);
+    });
+  }
+
+  // ---- RIGHT BOTTOM: Compact Radar + Weapon & Lumenite
+  const rx = w - 298 * u, ry = h - 124 * u, rw = 270 * u, rh = 96 * u;
+  panel(g, rx, ry, rw, rh, S.mode === 'tank' ? C2 : C1);
   if (S.mode === 'tank') {
-    txt(g, '120mm  AP-HE  CANNON', rx, ry - 4 * u, 22 * u, C2);
-    txt(g, 'ROUNDS', rx, ry + 38 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, String(S.ammo), rx + 380 * u, ry + 38 * u, 30 * u, C1, 'right');
-    txt(g, S.reload > 0 ? 'LOADING' : 'READY', rx, ry + 76 * u, 18 * u, S.reload > 0 ? C2 : C1);
-    bar(g, rx, ry + 84 * u, 380 * u, 12 * u, 1 - S.reload, S.reload > 0 ? C2 : C1);
+    txt(g, '120MM RAIL CANNON', rx + 14 * u, ry + 22 * u, 14 * u, C2, 'left', 700);
+    txt(g, String(S.ammo), rx + rw - 14 * u, ry + 48 * u, 28 * u, '#eef9ff', 'right', 700);
+    txt(g, S.reload > 0 ? 'LOADING' : 'READY', rx + 14 * u, ry + 46 * u, 13 * u, S.reload > 0 ? C2 : C1);
+    bar(g, rx + 14 * u, ry + 56 * u, rw - 28 * u, 6 * u, 1 - S.reload, S.reload > 0 ? C2 : C1);
   } else {
-    txt(g, 'MINING  BEAM', rx, ry - 4 * u, 22 * u, C2);
-    txt(g, S.mining ? 'EXTRACTING...' : 'STANDBY', rx, ry + 38 * u, 22 * u, S.mining ? C2 : C1);
+    txt(g, 'PULSE LASER CARBINE', rx + 14 * u, ry + 22 * u, 14 * u, C1, 'left', 700);
+    txt(g, S.ads ? 'RED DOT ZOOM' : (S.mining ? 'MINING BEAM' : 'READY'), rx + 14 * u, ry + 45 * u, 13 * u, S.ads ? CR : C2);
+    bar(g, rx + 14 * u, ry + 55 * u, rw - 28 * u, 6 * u, S.laserEnergy, S.laserEnergy < 0.25 ? CR : C1);
   }
-  txt(g, 'LUMENITE', rx, ry + 118 * u, 20 * u, '#7ff0ff'); txt(g, `${Math.floor(S.lumen)} u`, rx + 380 * u, ry + 118 * u, 30 * u, '#7ff0ff', 'right');
+  txt(g, 'LUMENITE', rx + 14 * u, ry + 82 * u, 13 * u, C1M);
+  txt(g, `${Math.floor(S.lumen)} u`, rx + rw - 14 * u, ry + 83 * u, 20 * u, '#7ff0ff', 'right', 700);
 
-  // ---- radar
-  const rr = 108 * u, rcx = w - 56 * u - rr - 150 * u, rcy = h - 150 * u - 60 * u - rr;
-  g.fillStyle = 'rgba(0,14,20,0.5)'; g.beginPath(); g.arc(rcx, rcy, rr, 0, 7); g.fill();
-  g.strokeStyle = C1D; g.lineWidth = 1.5 * u;
-  for (const k of [0.33, 0.66, 1]) { g.beginPath(); g.arc(rcx, rcy, rr * k, 0, 7); g.stroke(); }
-  g.beginPath(); g.moveTo(rcx - rr, rcy); g.lineTo(rcx + rr, rcy); g.moveTo(rcx, rcy - rr); g.lineTo(rcx, rcy + rr); g.stroke();
+  // Compact circular radar above weapon panel
+  const rr = 66 * u, rcx = w - 28 * u - rr, rcy = ry - 18 * u - rr;
+  g.fillStyle = 'rgba(4,12,18,0.58)';
+  g.beginPath(); g.arc(rcx, rcy, rr, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = C1D; g.lineWidth = 1.2 * u;
+  g.beginPath(); g.arc(rcx, rcy, rr, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(rcx, rcy, rr * 0.5, 0, Math.PI * 2); g.stroke();
   for (const b of S.blips) {
     const d = Math.hypot(b.f, b.l) / S.radarRange;
-    let bx = -b.l / S.radarRange * rr, by = -b.f / S.radarRange * rr;
-    let edge = false; if (d > 1) { bx /= d; by /= d; edge = true; }
-    g.fillStyle = b.color; g.globalAlpha = edge ? 0.55 : 1;
-    g.save(); g.translate(rcx + bx, rcy + by); g.rotate(Math.PI / 4);
-    const s = (b.size || 5) * u; g.fillRect(-s, -s, s * 2, s * 2); g.restore(); g.globalAlpha = 1;
+    let bx = (-b.l / S.radarRange) * rr;
+    let by = (-b.f / S.radarRange) * rr;
+    let edge = false;
+    if (d > 1) { bx /= d; by /= d; edge = true; }
+    g.fillStyle = b.color;
+    g.globalAlpha = edge ? 0.5 : 1;
+    const sz = (b.size || 3.5) * u;
+    g.fillRect(rcx + bx - sz / 2, rcy + by - sz / 2, sz, sz);
+    g.globalAlpha = 1;
   }
-  g.fillStyle = C1; g.beginPath(); g.moveTo(rcx, rcy - 9 * u); g.lineTo(rcx - 6 * u, rcy + 7 * u); g.lineTo(rcx + 6 * u, rcy + 7 * u); g.fill();
-  txt(g, `RADAR  ${S.radarRange} m`, rcx, rcy + rr + 22 * u, 16 * u, C1D.replace('0.28', '0.9'), 'center');
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.moveTo(rcx, rcy - 6 * u); g.lineTo(rcx - 4 * u, rcy + 5 * u); g.lineTo(rcx + 4 * u, rcy + 5 * u); g.fill();
 
-  g.restore();
-
-  // ---- unlocked / help
-  if (S.help) {
-    const lines = S.mode === 'tank'
-      ? ['W/S  THROTTLE      A/D  TURN      Q/E  STRAFE', 'MOUSE  AIM TURRET      LMB  FIRE      SPACE (HOLD)  JUMP JETS', 'F  BAIL OUT      H  HIDE HELP']
-      : ['WASD  WALK      SHIFT  RUN      SPACE  HOP / JETS', 'MOUSE  LOOK      HOLD LMB  MINE LUMENITE (aim at crystals)', 'F  ENTER TANK (stand beside it)      H  HIDE HELP'];
-    g.fillStyle = 'rgba(0,12,18,0.55)'; g.fillRect(cx - 420 * u, 150 * u, 840 * u, 108 * u);
-    lines.forEach((l, i) => txt(g, l, cx, 182 * u + i * 30 * u, 21 * u, C1, 'center'));
+  // ---- Contextual Prompt & Status Toasts (bottom-center, non-intrusive)
+  if (S.prompt) {
+    txt(g, S.prompt, cx, h - 108 * u, 18 * u, C2, 'center', 700);
   }
+  S.msgs.forEach((m, i) => {
+    txt(g, m.text, cx, h - 70 * u + i * 22 * u, 16 * u, m.color || C1, 'center', 600);
+  });
+
+  // ---- Click to start overlay (only before pointer lock)
   if (!S.locked) {
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 0, w, h);
-    txt(g, 'ASHFALL COMMANDER', cx, h * 0.42, 64 * u, '#dff6ff', 'center');
-    txt(g, 'CLICK TO TAKE COMMAND', cx, h * 0.42 + 56 * u, 26 * u, C2, 'center');
+    g.fillStyle = 'rgba(0,4,10,0.42)';
+    g.fillRect(0, 0, w, h);
+    txt(g, 'ASHFALL COMMANDER', cx, cy - 18 * u, 52 * u, '#eef9ff', 'center', 700);
+    txt(g, 'CLICK TO DEPLOY', cx, cy + 28 * u, 20 * u, C2, 'center', 700);
   }
-  if (S.fade > 0) { g.fillStyle = `rgba(0,0,0,${S.fade})`; g.fillRect(0, 0, w, h); }
+
+  if (S.fade > 0) {
+    g.fillStyle = `rgba(0,0,0,${S.fade})`;
+    g.fillRect(0, 0, w, h);
+  }
+  g.restore();
 }
 
-/** Cockpit canopy (tank) or helmet visor (EVA). */
-function frame(g, w, h, S) {
-  g.save(); g.shadowBlur = 0;
-  if (S.mode === 'tank') {
-    const L = w * 0.035, T = h * 0.05, B = h * 0.13;
-    g.fillStyle = 'rgba(6,8,10,0.94)';
+function drawReticle(g, w, h, cx, cy, u, S) {
+  if (S.mode === 'foot' && S.ads) {
+    // --- Precision Red Dot Reflex Sight Overlay
+    const r = 64 * u;
+    g.save();
+    g.strokeStyle = 'rgba(255,70,60,0.42)';
+    g.lineWidth = 1.6 * u;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    // Subtle corner ticks
+    for (let a = 0; a < 4; a++) {
+      const ang = a * Math.PI / 2;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(ang) * (r - 8 * u), cy + Math.sin(ang) * (r - 8 * u));
+      g.lineTo(cx + Math.cos(ang) * (r + 6 * u), cy + Math.sin(ang) * (r + 6 * u));
+      g.stroke();
+    }
+    // Glowing red dot center
+    g.shadowColor = 'rgba(255,40,30,0.95)';
+    g.shadowBlur = 12 * u;
+    g.fillStyle = '#ff3322';
+    g.beginPath(); g.arc(cx, cy, 3.4 * u, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffcccc';
+    g.beginPath(); g.arc(cx, cy, 1.4 * u, 0, Math.PI * 2); g.fill();
+    g.restore();
+    return;
+  }
+
+  // Standard clean reticle
+  g.save();
+  g.strokeStyle = S.mode === 'tank' ? C1 : 'rgba(210,245,255,0.85)';
+  g.lineWidth = 1.6 * u;
+  const r = (S.mode === 'tank' ? 16 : 9) * u;
+  const gap = (S.mode === 'tank' ? 6 : 4) * u;
+  g.beginPath();
+  g.moveTo(cx - r, cy); g.lineTo(cx - gap, cy);
+  g.moveTo(cx + r, cy); g.lineTo(cx + gap, cy);
+  g.moveTo(cx, cy - r); g.lineTo(cx, cy - gap);
+  g.moveTo(cx, cy + r); g.lineTo(cx, cy + gap);
+  g.stroke();
+  g.fillStyle = S.mode === 'tank' ? C1 : '#ff5544';
+  g.beginPath(); g.arc(cx, cy, 1.8 * u, 0, Math.PI * 2); g.fill();
+
+  // Ballistic impact pip for Tank Cannon
+  if (S.mode === 'tank' && S.traj) {
+    g.fillStyle = 'rgba(255,179,71,0.5)';
+    for (const p of S.traj.dots) {
+      g.beginPath(); g.arc(p[0] * w, p[1] * h, 1.8 * u, 0, Math.PI * 2); g.fill();
+    }
+    if (S.traj.pip) {
+      const px = S.traj.pip[0] * w, py = S.traj.pip[1] * h;
+      g.strokeStyle = C2; g.lineWidth = 1.8 * u;
+      g.beginPath(); g.arc(px, py, 9 * u, 0, Math.PI * 2); g.stroke();
+      txt(g, `${Math.round(S.traj.range)}m`, px + 14 * u, py + 5 * u, 14 * u, C2, 'left', 700);
+    }
+  }
+  g.restore();
+}
+
+function drawTargetBrackets(g, w, h, u, S) {
+  if (!S.targets || !S.targets.length) return;
+  const enhanced = S.threatVision || (S.mode === 'foot' && S.ads);
+  for (const t of S.targets) {
+    if (!t.screen) continue;
+    // Show brackets within 280m normally, or 600m when Threat Vision / Red Dot Zoom is active
+    if (t.dist > (enhanced ? 600 : 280)) continue;
+    const x = t.screen[0] * w, y = t.screen[1] * h;
+    const sz = Math.max(14 * u, Math.min(34 * u, (1600 / Math.max(20, t.dist)) * u));
+    const isHostile = t.kind === 'drone';
+    const col = isHostile ? CR : C2;
+
+    g.save();
+    g.strokeStyle = col;
+    g.lineWidth = (enhanced ? 2.0 : 1.4) * u;
+    const c = sz * 0.38;
+    // Four tactical corner brackets
     g.beginPath();
-    g.rect(0, 0, w, h);
-    g.moveTo(L + w * 0.03, T); g.lineTo(w - L - w * 0.03, T); g.lineTo(w - L, T + h * 0.05); g.lineTo(w - L, h - B - h * 0.04);
-    g.lineTo(w - L - w * 0.06, h - B); g.lineTo(L + w * 0.06, h - B); g.lineTo(L, h - B - h * 0.04); g.lineTo(L, T + h * 0.05); g.closePath();
-    g.fill('evenodd');
-    g.strokeStyle = 'rgba(120,200,230,0.22)'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(L + w * 0.03, T); g.lineTo(w - L - w * 0.03, T); g.lineTo(w - L, T + h * 0.05); g.lineTo(w - L, h - B - h * 0.04);
-    g.lineTo(w - L - w * 0.06, h - B); g.lineTo(L + w * 0.06, h - B); g.lineTo(L, h - B - h * 0.04); g.lineTo(L, T + h * 0.05); g.closePath(); g.stroke();
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(0.2, 'rgba(0,0,0,0)'); gr.addColorStop(0.8, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.5)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.moveTo(x - sz, y - sz + c); g.lineTo(x - sz, y - sz); g.lineTo(x - sz + c, y - sz);
+    g.moveTo(x + sz - c, y - sz); g.lineTo(x + sz, y - sz); g.lineTo(x + sz, y - sz + c);
+    g.moveTo(x - sz, y + sz - c); g.lineTo(x - sz, y + sz); g.lineTo(x - sz + c, y + sz);
+    g.moveTo(x + sz - c, y + sz); g.lineTo(x + sz, y + sz); g.lineTo(x + sz, y + sz - c);
+    g.stroke();
+
+    // Diamond lock center in Threat Vision / Zoom
+    if (enhanced) {
+      g.fillStyle = col;
+      g.beginPath(); g.arc(x, y, 2.5 * u, 0, Math.PI * 2); g.fill();
+      txt(g, t.label, x, y - sz - 12 * u, 12 * u, col, 'center', 700);
+      txt(g, `${Math.round(t.dist)}m`, x, y + sz + 15 * u, 12 * u, col, 'center', 600);
+    }
+    // Health bar above bracket when damaged or in Threat Vision
+    if (t.hp < t.maxHp || enhanced) {
+      const bw = sz * 2;
+      bar(g, x - bw / 2, y - sz - 7 * u, bw, 3.5 * u, t.hp / t.maxHp, col);
+    }
+    g.restore();
+  }
+}
+
+function drawFrame(g, w, h, S) {
+  g.save();
+  if (S.mode === 'tank') {
+    // Sleek minimal cockpit corner framing (keeps the view wide open)
+    const gr = g.createRadialGradient(w / 2, h / 2, h * 0.48, w / 2, h / 2, h * 0.95);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, 'rgba(0,4,10,0.55)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
   } else {
-    const gr = g.createRadialGradient(w / 2, h / 2, h * 0.38, w / 2, h / 2, h * 0.95);
-    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0.92)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(200,230,255,0.10)'; g.lineWidth = 3;
-    g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.46, h * 0.47, 0, Math.PI * 1.08, Math.PI * 1.32); g.stroke();
-    g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.45, h * 0.46, 0, Math.PI * 1.65, Math.PI * 1.8); g.stroke();
+    // Subtle Halo-style EVA helmet visor curvature
+    const gr = g.createRadialGradient(w / 2, h / 2, h * 0.44, w / 2, h / 2, h * 0.92);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(0.82, 'rgba(0,0,0,0.28)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.78)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
     if (S.o2 < 0.25) {
-      const p = 0.12 + 0.1 * Math.sin(S.time * 6);
+      const p = 0.14 + 0.1 * Math.sin(S.time * 6);
       const rg = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.9);
-      rg.addColorStop(0, 'rgba(255,0,0,0)'); rg.addColorStop(1, `rgba(255,30,10,${p + (0.25 - S.o2)})`);
-      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+      rg.addColorStop(0, 'rgba(255,0,0,0)');
+      rg.addColorStop(1, `rgba(255,30,10,${p + (0.25 - S.o2)})`);
+      g.fillStyle = rg;
+      g.fillRect(0, 0, w, h);
     }
   }
   g.restore();

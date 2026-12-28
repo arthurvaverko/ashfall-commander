@@ -20,14 +20,17 @@ Click the window once to capture the mouse. Add `?nolock` to the URL to run with
 
 ### Controls
 
-| | Tank (Warden) | On foot (EVA suit) |
+| | Tank (Warden Mk-II) | On foot (EVA Battle Suit) |
 |---|---|---|
-| Move | `W`/`S` throttle, `A`/`D` turn, `Q`/`E` strafe | `WASD`, `Shift` run |
-| Aim | Mouse (turret tracks the view) | Mouse |
-| Fire | `LMB` - 120mm shell (1.6 s reload) | `LMB` held on crystals - mining beam |
+| Move | `W`/`S` thrust, `A`/`D` strafe | `WASD`, `Shift` run |
+| Aim / Steer | Mouse steers hull & aims cannon | Mouse |
+| Fire / Zoom | `LMB` - 120mm ballistic shell | `LMB` - Pulse Laser Carbine · `RMB` - Red Dot Zoom |
+| Mine | — | `E` held near crystals (or shoot them) |
 | Jump | `Space` held - jump jets | `Space` - hop; held - suit jets |
-| Switch | `F` - bail out (must be < 12 m/s) | `F` - re-enter (within 11 m of the tank) |
-| Help | `H` toggles | `H` toggles |
+| Camera | `V` - toggle 1st / 3rd person | `V` - toggle 1st / 3rd person |
+| Vision | `T` - toggle Threat Vision HUD | `T` - toggle Threat Vision HUD |
+| Switch | `F` - bail out (must be < 14 m/s) | `F` - re-enter (within 12 m of the tank) |
+| Hints | `H` toggles right-side keybind card | `H` toggles right-side keybind card |
 
 ### What is in the MVP
 

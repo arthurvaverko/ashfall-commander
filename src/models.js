@@ -4,9 +4,9 @@ import { heightAt, normalAt, HALF } from './terrain.js';
 
 /* ------------------------------------------------------------------ textures */
 
-function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-function toTex(c, repeat = 1, srgb = true) {
+export function toTex(c, repeat = 1, srgb = true) {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
@@ -53,7 +53,7 @@ export function makeDetailTexture() {
   return toTex(c, 1);
 }
 
-function makePanelTexture(base = [106, 112, 120], stripe = '#d9741a') {
+export function makePanelTexture(base = [106, 112, 120], stripe = '#d9741a') {
   const S = 1024, c = canvas(S, S), g = c.getContext('2d'), rnd = mulberry32(5);
   g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, S, S);
   for (let y = 0; y < S; y += 128) for (let x = 0; x < S; x += 128) {
@@ -78,7 +78,7 @@ function makePanelTexture(base = [106, 112, 120], stripe = '#d9741a') {
 
 /* ------------------------------------------------------------------ helpers */
 
-function extrudePoly(pts, depth, bevel = 0.1) {
+export function extrudePoly(pts, depth, bevel = 0.1) {
   const s = new THREE.Shape();
   pts.forEach(([x, z], i) => (i ? s.lineTo(x, -z) : s.moveTo(x, -z)));
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
@@ -86,86 +86,11 @@ function extrudePoly(pts, depth, bevel = 0.1) {
   return g;
 }
 
-function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) {
+export function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; return m;
 }
 
-const glowColor = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
-
-/* ------------------------------------------------------------------ the Warden hover tank */
-
-export function buildTank() {
-  const root = new THREE.Group();
-  const tex = makePanelTexture();
-  const hullMat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.8, metalness: 0.55, roughness: 0.52 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: 0.85, roughness: 0.38 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, metalness: 0.1, roughness: 0.9 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0xc9661a, metalness: 0.35, roughness: 0.5 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x05090d, metalness: 1, roughness: 0.08, emissive: glowColor(0.0, 0.22, 0.3), emissiveIntensity: 1 });
-  const glowMat = new THREE.MeshBasicMaterial({ color: glowColor(0.35, 1.5, 2.2) });
-  const lampMat = new THREE.MeshBasicMaterial({ color: glowColor(2.4, 2.3, 2.0) });
-
-  // hull
-  const lower = mesh(extrudePoly([[-2.3, -3.6], [2.3, -3.6], [2.9, -1.2], [1.9, 3.9], [-1.9, 3.9], [-2.9, -1.2]], 0.7, 0.12), hullMat, 0, 0.55, 0);
-  const upper = mesh(extrudePoly([[-1.9, -3.2], [1.9, -3.2], [2.35, -1.0], [1.5, 3.2], [-1.5, 3.2], [-2.35, -1.0]], 0.4, 0.1), hullMat, 0, 1.38, 0);
-  root.add(lower, upper);
-  for (const s of [-1, 1]) {
-    const skirt = mesh(new THREE.BoxGeometry(0.22, 0.8, 5.6), hullMat, s * 2.62, 0.85, -0.3);
-    skirt.rotation.z = s * 0.12; root.add(skirt);
-    const stripe = mesh(new THREE.BoxGeometry(0.05, 0.12, 4.8), accent, s * 2.74, 1.05, -0.3, false); stripe.rotation.z = s * 0.12; root.add(stripe);
-  }
-  // glacis detail + lamps
-  const glacis = mesh(new THREE.BoxGeometry(2.4, 0.1, 1.6), darkMat, 0, 1.78, 2.35, false); glacis.rotation.x = 0.35; root.add(glacis);
-  for (const s of [-1, 1]) root.add(mesh(new THREE.BoxGeometry(0.35, 0.16, 0.12), lampMat, s * 1.15, 1.1, 3.98, false));
-  // rear deck engine grilles
-  for (let i = 0; i < 3; i++) root.add(mesh(new THREE.BoxGeometry(2.2, 0.12, 0.5), darkMat, 0, 1.84, -2.2 + i * 0.7 - 0.1, false));
-  root.add(mesh(new THREE.BoxGeometry(1.6, 0.55, 0.9), hullMat, 0, 1.95, -2.9));
-
-  // hover pads (4 corners)
-  const glows = [];
-  const pads = [[-2.5, 2.4], [2.5, 2.4], [-2.5, -2.4], [2.5, -2.4]];
-  for (const [x, z] of pads) {
-    root.add(mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.32, 24), darkMat, x, 0.42, z));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.07, 8, 32), glowMat); ring.rotation.x = Math.PI / 2; ring.position.set(x, 0.22, z); root.add(ring);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24), new THREE.MeshBasicMaterial({ color: glowColor(0.2, 0.9, 1.4), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-    disc.rotation.x = Math.PI / 2; disc.position.set(x, 0.16, z); root.add(disc); glows.push(disc);
-    const strut = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.5), darkMat, x * 0.84, 0.7, z); root.add(strut);
-  }
-
-  // jump jets (belly, rear) with flames
-  const flames = [];
-  for (const s of [-1, 1]) {
-    const nozzle = mesh(new THREE.CylinderGeometry(0.4, 0.55, 0.5, 16), darkMat, s * 0.95, 0.38, -2.7);
-    root.add(nozzle);
-    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.5, 4, 14, 1, true), new THREE.MeshBasicMaterial({ color: glowColor(1.2, 1.6, 2.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    fl.geometry.rotateX(Math.PI); fl.geometry.translate(0, -2, 0);   // base at the nozzle, apex 4 m below
-    fl.position.set(s * 0.95, 0.1, -2.7); fl.visible = false; root.add(fl); flames.push(fl);
-  }
-
-  // turret
-  const turret = new THREE.Group(); turret.position.set(0, 1.75, -0.2); root.add(turret);
-  turret.add(mesh(extrudePoly([[-1.5, -1.6], [1.5, -1.6], [1.9, 0.2], [1.1, 1.7], [-1.1, 1.7], [-1.9, 0.2]], 0.62, 0.12), hullMat, 0, 0, 0));
-  turret.add(mesh(new THREE.BoxGeometry(1.9, 0.55, 0.8), hullMat, 0, 0.35, -1.9));                 // bustle
-  turret.add(mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.16, 20), darkMat, 0, 0.84, -0.5, false)); // hatch
-  const dome = mesh(new THREE.SphereGeometry(0.24, 16, 12), glassMat, 0.85, 0.86, 0.3, false); turret.add(dome);
-  turret.add(mesh(new THREE.BoxGeometry(0.5, 0.22, 0.4), darkMat, -0.85, 0.86, 0.45, false));
-  turret.add(mesh(new THREE.CylinderGeometry(0.025, 0.04, 3.4, 6), darkMat, -1.35, 1.4, -1.4, false));
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: glowColor(3, 0.2, 0.2) })); tip.position.set(-1.35, 3.1, -1.4); turret.add(tip);
-  for (const s of [-1, 1]) turret.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 1.1), accent, s * 1.0, 0.7, 0.9, false));
-
-  const barrel = new THREE.Group(); barrel.position.set(0, 0.38, 1.85); turret.add(barrel);
-  const gun = new THREE.Group(); barrel.add(gun);
-  gun.add(mesh(new THREE.BoxGeometry(1.5, 0.95, 0.9), hullMat, 0, 0, 0.1));                        // mantlet
-  const bore = mesh(new THREE.CylinderGeometry(0.15, 0.17, 5.4, 20), darkMat, 0, 0, 2.9); bore.rotation.x = Math.PI / 2; gun.add(bore);
-  const sleeve = mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.9, 20), hullMat, 0, 0, 1.6); sleeve.rotation.x = Math.PI / 2; gun.add(sleeve);
-  const brake = mesh(new THREE.BoxGeometry(0.5, 0.42, 0.7), darkMat, 0, 0, 5.4); gun.add(brake);
-  const ring2 = mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 16), accent, 0, 0, 4.2, false); gun.add(ring2);
-  const coax = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 8), darkMat, 0.55, -0.2, 0.9, false); coax.rotation.x = Math.PI / 2; gun.add(coax);
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 5.9); gun.add(muzzle);
-
-  const underLight = new THREE.PointLight(0x66ccff, 55, 22, 1.6); underLight.position.set(0, -0.4, 0); root.add(underLight);
-  return { root, turret, barrel, gun, muzzle, flames, glows, underLight, camOffset: new THREE.Vector3(0, 3.7, -0.2) };
-}
+export const glowColor = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 
 /* ------------------------------------------------------------------ deposits (Lumenite) */
 
@@ -224,82 +149,6 @@ export function buildRocks(count = 5000) {
   }
   inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
   return inst;
-}
-
-/* ------------------------------------------------------------------ derelict props & the landed Ark */
-
-function placeOnTerrain(obj, x, z, lift = 0, yaw = 0) {
-  const n = normalAt(x, z, new THREE.Vector3(), 4);
-  obj.position.set(x, heightAt(x, z) + lift, z);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
-  obj.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
-}
-
-export function buildProps() {
-  const g = new THREE.Group();
-  const tex = makePanelTexture([116, 104, 88], '#e0b020');
-  const mat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.8, metalness: 0.5, roughness: 0.62 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.8, roughness: 0.5 });
-
-  // Crawler - heavy mining rig
-  const crawler = new THREE.Group();
-  crawler.add(mesh(new THREE.BoxGeometry(7, 2.4, 11), mat, 0, 2.2, 0));
-  crawler.add(mesh(new THREE.BoxGeometry(4, 2.2, 3.6), mat, 0, 4.4, 3.2));
-  crawler.add(mesh(new THREE.BoxGeometry(3.4, 1.1, 0.12), new THREE.MeshStandardMaterial({ color: 0x0a1218, metalness: 1, roughness: 0.1 }), 0, 4.8, 5.05, false));
-  for (const x of [-3.9, 3.9]) for (const z of [-3.6, 0, 3.6]) {
-    const w = mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.2, 20), dark, x, 1.5, z); w.rotation.z = Math.PI / 2; crawler.add(w);
-  }
-  const drum = mesh(new THREE.CylinderGeometry(1.6, 1.6, 5.4, 16), dark, 0, 1.7, 7.4); drum.rotation.z = Math.PI / 2; crawler.add(drum);
-  for (let i = 0; i < 12; i++) { const t = mesh(new THREE.ConeGeometry(0.22, 0.8, 5), mat, -2.4 + (i % 6) * 0.96, 1.7 + (i < 6 ? 1.7 : -1.7), 7.4, false); if (i >= 6) t.rotation.x = Math.PI; crawler.add(t); }
-  crawler.add(mesh(new THREE.CylinderGeometry(1.4, 1.4, 4, 16), mat, -2, 4.6, -3.2));
-  placeOnTerrain(crawler, 85, 70, -0.4, 2.4); crawler.rotateZ(0.05); g.add(crawler);
-
-  // Hopper wreck - light scout, nose in the dirt
-  const hop = new THREE.Group();
-  hop.add(mesh(new THREE.SphereGeometry(1.5, 16, 12), mat, 0, 1.6, 1));
-  const body = mesh(new THREE.CylinderGeometry(1.2, 1.7, 3.6, 12), mat, 0, 1.8, -1); body.rotation.x = Math.PI / 2; hop.add(body);
-  for (const s of [-1, 1]) { const leg = mesh(new THREE.BoxGeometry(0.2, 2.6, 0.3), dark, s * 1.8, 1, -1.4); leg.rotation.z = s * 0.5; hop.add(leg); }
-  hop.add(mesh(new THREE.CylinderGeometry(0.5, 0.7, 0.6, 12), dark, 0, 1.8, -3.0));
-  placeOnTerrain(hop, -70, 95, 0.2, 0.8); hop.rotateX(-0.28); hop.rotateZ(0.18); g.add(hop);
-
-  // fuel / supply crates around the landing zone
-  for (let i = 0; i < 14; i++) {
-    const c = mesh(new THREE.BoxGeometry(1.8, 1.4, 1.8), mat, 0, 0.7, 0);
-    placeOnTerrain(c, -40 + (i % 5) * 4.2 + ((i / 5) | 0) * 1.1, -60 - ((i / 5) | 0) * 4, 0.5, i * 0.7); g.add(c);
-  }
-  return g;
-}
-
-export function buildArk() {
-  const g = new THREE.Group();
-  const tex = makePanelTexture([92, 88, 84], '#9aa3ad');
-  tex.repeat.set(0.12, 0.12);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 1.5, metalness: 0.6, roughness: 0.6 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x17191c, metalness: 0.8, roughness: 0.45 });
-  const body = mesh(new THREE.CylinderGeometry(20, 20, 140, 40, 1), mat); body.rotation.z = Math.PI / 2; g.add(body);
-  const nose = mesh(new THREE.ConeGeometry(20, 44, 40), mat, 92, 0, 0); nose.rotation.z = -Math.PI / 2; g.add(nose);
-  for (let x = -64; x <= 64; x += 11) {
-    const r = mesh(new THREE.TorusGeometry(20.5, 1.3, 8, 48), dark, x, 0, 0, false); r.rotation.y = Math.PI / 2; g.add(r);
-  }
-  for (const [y, z] of [[0, 0], [9, 7], [9, -7], [-9, 7], [-9, -7]]) {
-    const n = mesh(new THREE.CylinderGeometry(5.5, 8, 14, 24), dark, -77, y, z); n.rotation.z = Math.PI / 2; g.add(n);
-  }
-  g.add(mesh(new THREE.BoxGeometry(26, 9, 14), mat, 20, 22, 0));
-  g.add(mesh(new THREE.BoxGeometry(10, 6, 10), mat, 8, 29, 0));
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 10), new THREE.MeshBasicMaterial({ color: glowColor(4, 0.15, 0.1) }));
-  beacon.position.set(8, 34, 0); g.add(beacon);
-  const bl = new THREE.PointLight(0xff3322, 0, 120, 1.5); bl.position.copy(beacon.position); g.add(bl);
-  // hull lettering
-  const c = canvas(1024, 128), cg = c.getContext('2d');
-  cg.fillStyle = '#e8e8e8'; cg.font = 'bold 96px sans-serif'; cg.textAlign = 'center'; cg.fillText('A R K   A S H F A L L', 512, 98);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(56, 7), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.75, depthWrite: false }));
-  label.position.set(24, 5, 20.25); label.rotation.x = -0.25; g.add(label);
-
-  const x = -40, z = -170;
-  g.position.set(x, heightAt(x, z) + 11, z);
-  g.rotation.y = 0.18; g.rotation.z = 0.05; g.rotation.x = 0.03;
-  return { group: g, beacon, beaconLight: bl };
 }
 
 /* ------------------------------------------------------------------ sky */
