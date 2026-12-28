@@ -164,7 +164,7 @@ export function buildTank() {
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, 5.9); gun.add(muzzle);
 
   const underLight = new THREE.PointLight(0x66ccff, 55, 22, 1.6); underLight.position.set(0, -0.4, 0); root.add(underLight);
-  return { root, turret, barrel, gun, muzzle, flames, glows, underLight, camOffset: new THREE.Vector3(0, 3.0, -0.35) };
+  return { root, turret, barrel, gun, muzzle, flames, glows, underLight, camOffset: new THREE.Vector3(0, 3.7, -0.2) };
 }
 
 /* ------------------------------------------------------------------ deposits (Lumenite) */

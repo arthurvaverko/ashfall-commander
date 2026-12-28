@@ -73,7 +73,7 @@ export function drawHUD(g, S) {
   txt(g, 'JET PRESSURE', px, py + 138 * u, 18 * u, C1D.replace('0.28', '0.9'));
   bar(g, px, py + 146 * u, 380 * u, 16 * u, S.jet, S.jet < 0.2 ? CR : C1);
   if (S.mode === 'tank') {
-    txt(g, 'LIFE SUPPORT', px, py + 188 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, 'O₂ RECYCLER  NOMINAL  ∞', px + 380 * u, py + 188 * u, 20 * u, C1, 'right');
+    txt(g, 'O₂', px, py + 188 * u, 18 * u, C1D.replace('0.28', '0.9')); txt(g, 'RECYCLER NOMINAL ∞', px + 380 * u, py + 188 * u, 20 * u, C1, 'right');
   } else {
     const low = S.o2 < 0.25, col = low ? (Math.floor(S.time * 4) % 2 ? CR : C2) : C1;
     txt(g, 'SUIT O₂', px, py + 188 * u, 18 * u, C1D.replace('0.28', '0.9'));

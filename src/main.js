@@ -33,7 +33,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.9;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -42,14 +42,14 @@ const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.35, 3
 scene.add(camera);
 
 // --- lighting: a single hard sun, a faint blue earthshine fill, no atmosphere to scatter anything
-const sun = new THREE.DirectionalLight(0xfff0dc, 5.2);
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 const SH = 230;
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 1800 });
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.5;
 scene.add(sun, sun.target);
-scene.add(new THREE.HemisphereLight(0x6d86c0, 0x2a2e36, 0.32));
+scene.add(new THREE.HemisphereLight(0x6d86c0, 0x2a2e36, 0.25));
 
 // --- image based lighting: black sky, hot sun, dim blue planet, grey regolith bounce
 {
@@ -63,7 +63,7 @@ scene.add(new THREE.HemisphereLight(0x6d86c0, 0x2a2e36, 0.32));
   gnd.rotation.x = -Math.PI / 2; gnd.position.y = -3; env.add(gnd);
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(env, 0.02).texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.3;
 }
 
 // --- sky (follows the camera so it sits at infinity)
@@ -113,7 +113,7 @@ beam.visible = false; scene.add(beam);
 const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.62, 0.7, 0.95);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.6, 1.4);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -557,7 +557,7 @@ function frame() {
     if (flashLight.userData.t > 0) { flashLight.userData.t -= dt; flashLight.intensity = 9000 * Math.max(0, flashLight.userData.t / 0.6) ** 2; } else flashLight.intensity = 0;
     // beacon + crystal pulse
     const blink = Math.sin(time * 2.2) > 0.75 ? 1 : 0;
-    ark.beacon.visible = !!blink; ark.beaconLight.intensity = blink * 3000;
+    ark.beacon.visible = !!blink; ark.beaconLight.intensity = blink * 250;
     lumeniteMat.emissiveIntensity = 1.5 + 0.35 * Math.sin(time * 1.6);
   }
 
