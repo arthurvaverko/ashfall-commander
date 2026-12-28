@@ -1,0 +1,21 @@
+{
+  "name": "ashfall-commander",
+  "version": "0.1.0",
+  "description": "Ashfall Commander - first-person vehicle combat on an airless world (Three.js)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arthurvaverko/ashfall-commander.git"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.188.0",
+    "vite": "^8.0.0"
+  }
+}
