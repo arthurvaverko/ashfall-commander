@@ -20,8 +20,8 @@ import { clamp, lerp } from './noise.js';
 /* ================================================================ constants */
 const GRAV = 1.62;               // lunar gravity, m/s^2
 const HOVER = 3.2;               // tank hover height, m
-const MUZZLE_SPEED = 92;         // m/s
-const RELOAD = 1.35;             // s
+const MUZZLE_SPEED = 94;         // m/s
+const RELOAD = 0.72;             // s (alternating twin rail cannons)
 const O2_SECONDS = 360;          // 6 minutes of suit air
 const NOLOCK = new URLSearchParams(location.search).has('nolock');
 
@@ -225,7 +225,7 @@ const game = {
 const T = {
   pos: new V3(0, 0, 0), vel: new V3(), yaw: START_YAW, up: new V3(0, 1, 0), quat: new THREE.Quaternion(),
   bankRoll: 0, bankPitch: 0,
-  jet: 1, jetDelay: 0, ammo: 60, reload: 0, recoil: 0, f: 1, jetting: false, speed: 0, dustAcc: 0,
+  jet: 1, jetDelay: 0, ammo: 80, reload: 0, recoilL: 0, recoilR: 0, nextBarrel: 0, f: 1, jetting: false, speed: 0, dustAcc: 0,
   throttleInput: 0, strafeInput: 0,
 };
 T.pos.y = heightAt(0, 0) + HOVER;
@@ -422,17 +422,22 @@ function aimDir(out) {
 
 function fireShell() {
   if (T.reload > 0 || T.ammo <= 0) return;
-  T.ammo--; T.reload = RELOAD; T.recoil = 1;
-  tank.muzzle.getWorldPosition(_mz);
+  T.ammo--; T.reload = RELOAD;
+  const isLeft = T.nextBarrel === 0;
+  T.nextBarrel = 1 - T.nextBarrel;
+  if (isLeft) T.recoilL = 1; else T.recoilR = 1;
+  (isLeft ? tank.cannonL.muzzle : tank.cannonR.muzzle).getWorldPosition(_mz);
   aimDir(_dir);
+  // Converge left/right cannon slightly toward crosshair aim point at 180m
+  const converge = camera.position.clone().addScaledVector(_dir, 180).sub(_mz).normalize();
   const mesh = new THREE.Mesh(shellGeo, shellMat);
   mesh.position.copy(_mz); scene.add(mesh);
-  shells.push({ mesh, pos: _mz.clone(), vel: _dir.clone().multiplyScalar(MUZZLE_SPEED).add(T.vel), age: 0 });
-  T.vel.addScaledVector(_dir, -1.0);
-  game.shake = Math.max(game.shake, 0.32); sound.fire();
+  shells.push({ mesh, pos: _mz.clone(), vel: converge.clone().multiplyScalar(MUZZLE_SPEED).add(T.vel), age: 0 });
+  T.vel.addScaledVector(converge, -0.75);
+  game.shake = Math.max(game.shake, 0.28); sound.fire();
   for (let i = 0; i < 36; i++) {
     const s = 10 + Math.random() * 30;
-    sparks.emit(_mz.x, _mz.y, _mz.z, _dir.x * s + (Math.random() - 0.5) * 8, _dir.y * s + (Math.random() - 0.5) * 8, _dir.z * s + (Math.random() - 0.5) * 8, 0.32 + Math.random() * 0.35, 0.48, 2.5, 1.8, 0.9, 1);
+    sparks.emit(_mz.x, _mz.y, _mz.z, converge.x * s + (Math.random() - 0.5) * 8, converge.y * s + (Math.random() - 0.5) * 8, converge.z * s + (Math.random() - 0.5) * 8, 0.32 + Math.random() * 0.35, 0.48, 2.5, 1.8, 0.9, 1);
   }
   addFlash(_mz, 5, 0.12, 4);
 }
@@ -687,11 +692,15 @@ function updateModels(dt) {
   tank.root.position.copy(T.pos);
   tank.root.quaternion.copy(T.quat);
   tank.body.rotation.set(T.bankPitch, 0, T.bankRoll);
-  // Turret stays aligned with hull (spaceship style) and barrel pitches smoothly to aimPitch
-  tank.turret.rotation.set(0, 0, 0);
-  tank.barrel.rotation.x = -clamp(aimPitch, -0.45, 0.85);
-  T.recoil = Math.max(0, T.recoil - dt * 3.5);
-  tank.gun.position.z = -T.recoil * 0.85;
+  tank.canopyGroup.visible = game.thirdPerson || game.mode !== 'tank';
+  // Twin side-mounted rail cannons pitch smoothly with aimPitch + slight toe-in & independent recoil
+  const pitch = -clamp(aimPitch, -0.45, 0.85);
+  tank.cannonL.pivot.rotation.set(pitch, -0.02, 0);
+  tank.cannonR.pivot.rotation.set(pitch, 0.02, 0);
+  T.recoilL = Math.max(0, T.recoilL - dt * 4.2);
+  T.recoilR = Math.max(0, T.recoilR - dt * 4.2);
+  tank.cannonL.gun.position.z = -T.recoilL * 0.85;
+  tank.cannonR.gun.position.z = -T.recoilR * 0.85;
 
   for (const f of tank.flames) {
     f.visible = T.jetting;
@@ -741,14 +750,17 @@ function updateSun() {
 }
 
 /* ================================================================ HUD projection */
-const _p = new V3();
+const _p = new V3(), _mz2 = new V3();
 function project(v) {
   _p.copy(v).project(camera);
   return _p.z < 1 && Math.abs(_p.x) < 1.05 && Math.abs(_p.y) < 1.05 ? [(_p.x + 1) / 2, (1 - _p.y) / 2] : null;
 }
 
 function trajectory() {
-  tank.muzzle.getWorldPosition(_mz); aimDir(_dir);
+  tank.cannonL.muzzle.getWorldPosition(_mz);
+  tank.cannonR.muzzle.getWorldPosition(_mz2);
+  _mz.add(_mz2).multiplyScalar(0.5);
+  aimDir(_dir);
   const pos = _mz.clone(), vel = _dir.clone().multiplyScalar(MUZZLE_SPEED).add(T.vel);
   const dots = []; let pip = null, range = 0, tof = 0, t = 0;
   const dt = 0.2;
@@ -823,11 +835,12 @@ function hudState() {
 
 /* ================================================================ main loop */
 resize();
-let lastNow = performance.now();
+let lastNow = null;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = Math.min((now - lastNow) / 1000, 0.05);
+  if (lastNow === null) lastNow = now;
+  let dt = clamp((now - lastNow) / 1000, 0, 0.05);
   lastNow = now;
   const active = locked || NOLOCK;
   if (!active) dt = 0;

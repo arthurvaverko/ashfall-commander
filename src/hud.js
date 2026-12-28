@@ -162,7 +162,7 @@ export function drawHUD(g, S) {
   const rx = w - 298 * u, ry = h - 124 * u, rw = 270 * u, rh = 96 * u;
   panel(g, rx, ry, rw, rh, S.mode === 'tank' ? C2 : C1);
   if (S.mode === 'tank') {
-    txt(g, '120MM RAIL CANNON', rx + 14 * u, ry + 22 * u, 14 * u, C2, 'left', 700);
+    txt(g, 'TWIN 120MM RAIL CANNONS', rx + 14 * u, ry + 22 * u, 14 * u, C2, 'left', 700);
     txt(g, String(S.ammo), rx + rw - 14 * u, ry + 48 * u, 28 * u, '#eef9ff', 'right', 700);
     txt(g, S.reload > 0 ? 'LOADING' : 'READY', rx + 14 * u, ry + 46 * u, 13 * u, S.reload > 0 ? C2 : C1);
     bar(g, rx + 14 * u, ry + 56 * u, rw - 28 * u, 6 * u, 1 - S.reload, S.reload > 0 ? C2 : C1);
