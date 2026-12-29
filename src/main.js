@@ -843,13 +843,29 @@ function updateModels(dt) {
     suit.root.position.copy(P.pos);
     suit.root.rotation.y = P.yaw;
     const horiz = Math.hypot(P.vel.x, P.vel.z);
-    const swing = P.grounded ? Math.sin(P.walkCycle) * Math.min(0.65, horiz * 0.14) : 0.25;
-    suit.legL.rotation.x = swing;
-    suit.legR.rotation.x = -swing;
-    suit.armL.rotation.x = -swing * 0.5 - 0.35;
-    suit.armR.rotation.x = -0.9 - aimPitch * 0.7;
-    suit.gunPivot.rotation.x = -aimPitch;
-    suit.head.rotation.x = -aimPitch * 0.6;
+    if (suit.mixer && suit.actions) {
+      const next = !P.grounded ? suit.actions.jump : horiz > 0.6 ? suit.actions.walk : suit.actions.idle;
+      if (next !== suit.activeAction) {
+        next.reset().fadeIn(0.18).play();
+        if (suit.activeAction) suit.activeAction.fadeOut(0.18);
+        suit.activeAction = next;
+      }
+      suit.mixer.update(dt);
+    } else if (suit.hasGlb && suit.glbModel) {
+      // Subtle stride bob & forward lean for unrigged static GLB until skeletal animation is added
+      const moveAmt = Math.min(1, horiz / 5);
+      const baseY = suit.glbBaseY ?? 0;
+      suit.glbModel.position.y = baseY + (P.grounded ? Math.abs(Math.sin(P.walkCycle)) * 0.06 * moveAmt : 0.04);
+      suit.glbModel.rotation.x = P.grounded ? moveAmt * 0.08 : -0.1;
+    } else {
+      const swing = P.grounded ? Math.sin(P.walkCycle) * Math.min(0.65, horiz * 0.14) : 0.25;
+      suit.legL.rotation.x = swing;
+      suit.legR.rotation.x = -swing;
+      suit.armL.rotation.x = -swing * 0.5 - 0.35;
+      suit.armR.rotation.x = -0.9 - aimPitch * 0.7;
+      suit.gunPivot.rotation.x = -aimPitch;
+      suit.head.rotation.x = -aimPitch * 0.6;
+    }
     for (const fl of suit.flames) {
       fl.visible = P.jetting;
       fl.scale.set(0.8 + Math.random() * 0.3, 0.7 + Math.random() * 0.6, 0.8 + Math.random() * 0.3);

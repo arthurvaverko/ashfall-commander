@@ -40,6 +40,7 @@ async function loadGLB(url, targetSize, axis = 'z', rotY = 0) {
         }
       }
     });
+    model.userData.animations = loaded.animations || [];
     return model;
   } catch (err) {
     console.warn('[assetLoader] Failed to load', url, err);
@@ -47,7 +48,7 @@ async function loadGLB(url, targetSize, axis = 'z', rotY = 0) {
   }
 }
 
-export async function loadOptionalModels({ tank, suit }) {
+export async function loadOptionalModels({ tank, suit, viewmodel }) {
   const tankGlb = await loadGLB('./models/warden_tank.glb', 10.6, 'z', 0);
   if (tankGlb) {
     // Hide all procedural hull meshes while keeping lights, flames, and cannon muzzle trackers intact
@@ -69,8 +70,68 @@ export async function loadOptionalModels({ tank, suit }) {
   const suitGlb = await loadGLB('./models/eva_suit.glb', 1.85, 'y', 0);
   if (suitGlb) {
     suit.root.children.forEach((c) => (c.visible = false));
+    // Re-parent jetpack flames onto suit.root so jump-jet thrust still renders with GLB suit
+    suit.flames.forEach((fl, i) => {
+      const side = i === 0 ? -1 : 1;
+      fl.position.set(side * 0.13, 1.06, -0.24);
+      suit.root.add(fl);
+    });
     suit.hasGlb = true;
     suit.glbModel = suitGlb;
+    suit.glbBaseY = suitGlb.position.y;
     suit.root.add(suitGlb);
+
+    // Automatically wire embedded skeletal animations (e.g. Idle / Walk / Run / Jump from Mixamo/Blender)
+    const clips = suitGlb.userData.animations || [];
+    if (clips.length > 0) {
+      const mixer = new THREE.AnimationMixer(suitGlb);
+      const findClip = (re) => clips.find((c) => re.test(c.name));
+      const idleClip = findClip(/idle|stand|breath/i) || clips[0];
+      const walkClip = findClip(/run|walk|jog|sprint/i) || idleClip;
+      const jumpClip = findClip(/jump|fly|hover|fall|jet/i) || idleClip;
+      suit.mixer = mixer;
+      suit.actions = {
+        idle: mixer.clipAction(idleClip),
+        walk: mixer.clipAction(walkClip),
+        jump: mixer.clipAction(jumpClip),
+      };
+      suit.activeAction = suit.actions.idle;
+      suit.activeAction.play();
+    }
+  }
+
+  if (viewmodel) {
+    const rifleGlb = await loadGLB('./models/pulse_rifle.glb', 0.92, 'z', 0);
+    if (rifleGlb) {
+      // If generated along X instead of Z, rotate so barrel points along +Z (forward in viewmodel.gun)
+      const rb = new THREE.Box3().setFromObject(rifleGlb);
+      const rSize = rb.getSize(new THREE.Vector3());
+      if (rSize.x > rSize.z * 1.15) {
+        rifleGlb.rotation.y = Math.PI / 2;
+        rifleGlb.updateMatrixWorld(true);
+        const rb2 = new THREE.Box3().setFromObject(rifleGlb);
+        const dim = rb2.getSize(new THREE.Vector3()).z;
+        if (dim > 0.001) rifleGlb.scale.multiplyScalar(0.92 / dim);
+        rifleGlb.updateMatrixWorld(true);
+        const rb3 = new THREE.Box3().setFromObject(rifleGlb);
+        const rc = rb3.getCenter(new THREE.Vector3());
+        rifleGlb.position.set(-rc.x, -rc.y + 0.02, -rc.z + 0.14);
+      } else {
+        const rc = rb.getCenter(new THREE.Vector3());
+        rifleGlb.position.set(-rc.x, -rc.y + 0.02, -rc.z + 0.14);
+      }
+
+      // Hide procedural rifle body while preserving the live thermal/IR digital visor mount
+      viewmodel.gun.children.forEach((c) => {
+        let hasVisor = false;
+        c.traverse((n) => {
+          if (n.material === viewmodel.visorMat) hasVisor = true;
+        });
+        if (!hasVisor) c.visible = false;
+      });
+      viewmodel.hasGlb = true;
+      viewmodel.glbModel = rifleGlb;
+      viewmodel.gun.add(rifleGlb);
+    }
   }
 }
