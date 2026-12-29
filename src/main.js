@@ -103,6 +103,11 @@ const viewmodel = buildViewmodel();
 viewmodel.root.visible = false;
 camera.add(viewmodel.root);
 
+// Live Picture-in-Picture Infrared / Thermal Scope Camera & RenderTarget (BZ1-inspired digital visor)
+const scopeCam = new THREE.PerspectiveCamera(26, 0.175 / 0.148, 0.4, 15000);
+const scopeRT = new THREE.WebGLRenderTarget(256, 256, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+viewmodel.visorMat.uniforms.tScope.value = scopeRT.texture;
+
 // --- FX & Projectiles
 const dust = new Particles(scene, 7000, { additive: false, gravity: GRAV });
 const sparks = new Particles(scene, 3500, { additive: true, gravity: GRAV });
@@ -675,15 +680,15 @@ function updateCamera(dt) {
   camera.position.x += Math.sin(shakeT * 71) * 0.05 * sh;
   camera.position.y += Math.sin(shakeT * 83) * 0.05 * sh;
 
-  // Update 1st-person Laser Carbine viewmodel (smoothly centers into Red Dot Sight on RMB)
+  // Update 1st-person Laser Carbine viewmodel (BZ1-style: positioned on the right, zooms closer on RMB without blocking center!)
   viewmodel.root.visible = game.mode === 'foot' && !game.thirdPerson;
   if (viewmodel.root.visible) {
-    const bob = P.grounded ? Math.sin(P.walkCycle * 2) * 0.008 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 3) * (1 - game.adsBlend * 0.8) : 0;
-    const vx = lerp(0.24, 0.0, game.adsBlend);
-    const vy = lerp(-0.22, -0.135, game.adsBlend) + bob;
-    const vz = lerp(-0.46, -0.28, game.adsBlend) + P.recoil * 0.045;
+    const bob = P.grounded ? Math.sin(P.walkCycle * 2) * 0.007 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 3) * (1 - game.adsBlend * 0.75) : 0;
+    const vx = lerp(0.35, 0.145, game.adsBlend);
+    const vy = lerp(-0.22, -0.155, game.adsBlend) + bob;
+    const vz = lerp(-0.50, -0.56, game.adsBlend) + P.recoil * 0.04;
     viewmodel.root.position.set(vx, vy, vz);
-    viewmodel.root.rotation.set(P.recoil * 0.04, 0, 0);
+    viewmodel.root.rotation.set(P.recoil * 0.035, 0.04, 0);
   }
 }
 
@@ -910,6 +915,36 @@ function frame(now) {
     const near = Math.hypot(d.x - ref.x, d.z - ref.z) < 140 && d.amount > 0;
     d.lights.forEach((l) => (l.visible = near));
   });
+
+  // Render live PiP Infrared/Thermal Visor when on foot in 1st-person
+  if (viewmodel.root.visible) {
+    scopeCam.position.copy(camera.position);
+    scopeCam.quaternion.copy(camera.quaternion);
+    scopeCam.fov = lerp(28, 15, game.adsBlend);
+    scopeCam.updateProjectionMatrix();
+    scopeCam.updateMatrixWorld();
+
+    // Project enemy & target heat signatures into scope UV space
+    let hc = 0;
+    for (const t of scenario.targets) {
+      if (!t.alive || hc >= 8) continue;
+      _p.copy(t.pos).project(scopeCam);
+      if (_p.z > -1 && _p.z < 1 && Math.abs(_p.x) < 1.1 && Math.abs(_p.y) < 1.1) {
+        const dist = camera.position.distanceTo(t.pos);
+        const rad = clamp(5.5 / Math.max(18, dist), 0.032, 0.14);
+        viewmodel.heatArr[hc].set((_p.x + 1) * 0.5, (_p.y + 1) * 0.5, rad, t.kind === 'drone' ? 1.15 : 0.78);
+        hc++;
+      }
+    }
+    viewmodel.visorMat.uniforms.uHeatCount.value = hc;
+    viewmodel.visorMat.uniforms.uTime.value = time;
+
+    viewmodel.root.visible = false;
+    renderer.setRenderTarget(scopeRT);
+    renderer.render(scene, scopeCam);
+    renderer.setRenderTarget(null);
+    viewmodel.root.visible = true;
+  }
 
   grade.uniforms.uTime.value = time;
   composer.render();

@@ -232,19 +232,34 @@ function drawReticle(g, w, h, cx, cy, u, S) {
     return;
   }
 
-  // Standard clean reticle
+  // Standard clean reticle (BZ1-inspired crisp segmented emerald reticle on foot, cyan in tank)
   g.save();
-  g.strokeStyle = S.mode === 'tank' ? C1 : 'rgba(210,245,255,0.85)';
+  if (S.mode === 'foot') {
+    const r = 13 * u;
+    g.strokeStyle = '#48ff78';
+    g.lineWidth = 1.8 * u;
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * Math.PI / 2 + 0.28, a1 = (i + 1) * Math.PI / 2 - 0.28;
+      g.beginPath(); g.arc(cx, cy, r, a0, a1); g.stroke();
+    }
+    g.beginPath();
+    g.moveTo(cx - 5 * u, cy); g.lineTo(cx + 5 * u, cy);
+    g.moveTo(cx, cy - 5 * u); g.lineTo(cx, cy + 5 * u);
+    g.stroke();
+    g.restore();
+    return;
+  }
+  g.strokeStyle = C1;
   g.lineWidth = 1.6 * u;
-  const r = (S.mode === 'tank' ? 16 : 9) * u;
-  const gap = (S.mode === 'tank' ? 6 : 4) * u;
+  const r = 16 * u;
+  const gap = 6 * u;
   g.beginPath();
   g.moveTo(cx - r, cy); g.lineTo(cx - gap, cy);
   g.moveTo(cx + r, cy); g.lineTo(cx + gap, cy);
   g.moveTo(cx, cy - r); g.lineTo(cx, cy - gap);
   g.moveTo(cx, cy + r); g.lineTo(cx, cy + gap);
   g.stroke();
-  g.fillStyle = S.mode === 'tank' ? C1 : '#ff5544';
+  g.fillStyle = C1;
   g.beginPath(); g.arc(cx, cy, 1.8 * u, 0, Math.PI * 2); g.fill();
 
   // Ballistic impact pip for Tank Cannon
