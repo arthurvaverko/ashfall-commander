@@ -188,65 +188,139 @@ function buildLaserCarbineMesh(darkMetal, armorMat, plateMat, cyanGlow) {
   return g;
 }
 
+function extrudeSideProfile(pts, thickness, bevel = 0.01, segs = 4) {
+  const s = new THREE.Shape();
+  pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y)));
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: thickness,
+    bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: segs, curveSegments: 16,
+  });
+  // Extrude along X (thickness centered at 0), profile in Z-Y plane
+  g.translate(0, 0, -thickness / 2);
+  g.rotateY(-Math.PI / 2);
+  g.computeVertexNormals();
+  return g;
+}
+
+function chamferedOctagonGeo(w, h, depth, cut = 0.028, bevel = 0.008) {
+  const hw = w / 2, hh = h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(-hw + cut, -hh);
+  s.lineTo(hw - cut, -hh);
+  s.lineTo(hw, -hh + cut);
+  s.lineTo(hw, hh - cut);
+  s.lineTo(hw - cut, hh);
+  s.lineTo(-hw + cut, hh);
+  s.lineTo(-hw, hh - cut);
+  s.lineTo(-hw, -hh + cut);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4,
+  });
+  g.center();
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
- * Dedicated 1st-person weapon viewmodel inspired by Battlezone 1 (BZ1):
- * Held on the right side with a larger, armored digital infrared/thermal visor display
- * showing live magnified terrain in IR false-color + bright enemy heat signatures.
+ * Dedicated 1st-person Halo-inspired Pulse Battle Rifle viewmodel:
+ * High-polygon sculpted sci-fi silhouette (no side stick) + swept octagonal Halo-style
+ * armored digital infrared/thermal visor showing live magnified IR terrain & enemy heat signatures.
  */
 export function buildViewmodel() {
   const root = new THREE.Group();
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1f27, metalness: 0.88, roughness: 0.28 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b4542, metalness: 0.62, roughness: 0.38 });
-  const plateMat = new THREE.MeshStandardMaterial({ color: 0x2a313a, metalness: 0.78, roughness: 0.32 });
-  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.35, 1.9, 2.7) });
-  const redLed = new THREE.MeshBasicMaterial({ color: glowColor(3.2, 0.25, 0.2) });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x181d25, metalness: 0.9, roughness: 0.25 });
+  const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262e39, metalness: 0.88, roughness: 0.28 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b4844, metalness: 0.62, roughness: 0.36 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x62707e, metalness: 0.85, roughness: 0.24 });
+  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.32, 1.85, 2.65) });
+  const amberLed = new THREE.MeshBasicMaterial({ color: glowColor(2.6, 1.3, 0.25) });
+  const redLed = new THREE.MeshBasicMaterial({ color: glowColor(3.0, 0.25, 0.2) });
 
-  // Build carbine body (without the tiny old reflex box, we mount the large BZ1 digital visor instead)
   const gun = new THREE.Group();
-  gun.rotation.y = Math.PI; // camera looks along -Z, carbine points along +Z
+  gun.rotation.y = Math.PI; // camera looks along -Z, rifle points along +Z
   root.add(gun);
 
-  // Heavy sculpted receiver & barrel assembly
-  gun.add(mesh(beveledBox(0.1, 0.145, 0.62, 0.014), darkMetal, 0, 0, 0.1, false));
-  gun.add(mesh(beveledBox(0.11, 0.088, 0.44, 0.014), armorMat, 0, 0.045, 0.2, false));
-  gun.add(mesh(beveledBox(0.082, 0.14, 0.28, 0.014), plateMat, 0, -0.02, -0.26, false));
-  // BZ1-inspired horizontal left stabilizer / charging handle bar
-  const handleBar = mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.22, 12), darkMetal, 0.14, 0.01, 0.02, false);
-  handleBar.rotation.z = Math.PI / 2; gun.add(handleBar);
-  gun.add(mesh(new THREE.SphereGeometry(0.022, 12, 10), plateMat, 0.25, 0.01, 0.02, false));
-  // Fluted laser barrel with vented thermal shroud (glowing crimson/cyan core vents)
-  const barrel = mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.44, 24), darkMetal, 0, 0.032, 0.56, false);
-  barrel.rotation.x = Math.PI / 2; gun.add(barrel);
-  for (let r = 0; r < 4; r++) {
-    gun.add(mesh(new THREE.TorusGeometry(0.038, 0.007, 10, 20), plateMat, 0, 0.032, 0.44 + r * 0.085, false));
-  }
+  // --- 1. High-Poly Sculpted Halo BR55/MA5-Style Receiver & Stock (extruded side profile)
+  const mainBody = mesh(extrudeSideProfile([
+    [-0.36, -0.07], [-0.14, -0.055], [-0.08, -0.105], [0.18, -0.095],
+    [0.36, -0.04], [0.46, 0.015], [0.44, 0.078], [0.22, 0.098],
+    [-0.10, 0.092], [-0.24, 0.062], [-0.36, 0.048],
+  ], 0.076, 0.014, 4), darkMetal, 0, 0, 0, false);
+  gun.add(mainBody);
+
+  // Sculpted upper composite armor shroud (swept Halo silhouette)
+  const upperShroud = mesh(extrudeSideProfile([
+    [-0.22, 0.045], [0.42, 0.045], [0.49, 0.018], [0.45, 0.078],
+    [0.24, 0.105], [-0.06, 0.102], [-0.20, 0.074],
+  ], 0.086, 0.012, 4), armorMat, 0, 0.005, 0, false);
+  gun.add(upperShroud);
+
+  // Sculpted side armor cheek plates + recessed plasma heat vents
   for (const s of [-1, 1]) {
-    gun.add(mesh(new THREE.BoxGeometry(0.018, 0.024, 0.38), cyanGlow, s * 0.06, 0.035, 0.28, false));
+    const cheek = mesh(beveledBox(0.022, 0.068, 0.36, 0.006), gunMetal, s * 0.05, 0.02, 0.16, false);
+    gun.add(cheek);
+    // Glowing recessed plasma rail strips (sleek, subtle)
+    gun.add(mesh(new THREE.BoxGeometry(0.008, 0.012, 0.28), cyanGlow, s * 0.062, 0.036, 0.22, false));
+    // Side heat-sink louvers
+    for (let k = 0; k < 5; k++) {
+      gun.add(mesh(new THREE.BoxGeometry(0.01, 0.026, 0.012), trimMat, s * 0.058, -0.006, 0.18 + k * 0.042, false));
+    }
   }
 
-  // --- Large BZ1-Inspired Armored Digital Infrared Visor Mount
+  // Sculpted fluted twin-tier laser barrel + cooling shroud + Halo-style muzzle compensator
+  const barrel = mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.36, 32), gunMetal, 0, 0.038, 0.56, false);
+  barrel.rotation.x = Math.PI / 2; gun.add(barrel);
+  const underTube = mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.3, 24), darkMetal, 0, -0.005, 0.5, false);
+  underTube.rotation.x = Math.PI / 2; gun.add(underTube);
+  for (let r = 0; r < 5; r++) {
+    gun.add(mesh(new THREE.TorusGeometry(0.029, 0.0045, 10, 24), trimMat, 0, 0.038, 0.44 + r * 0.055, false));
+  }
+  const muzzleBrake = mesh(chamferedOctagonGeo(0.056, 0.056, 0.08, 0.014, 0.004), darkMetal, 0, 0.038, 0.72, false);
+  gun.add(muzzleBrake);
+
+  // --- 2. Halo-Style Sculpted Octagonal Digital Infrared Visor (chamfered, swept armor wings!)
   const visorMount = new THREE.Group();
-  visorMount.position.set(-0.02, 0.155, -0.02); // sits prominently above/slightly right on receiver
-  visorMount.rotation.y = 0.08;                // angled subtly toward pilot's eye
+  visorMount.position.set(-0.015, 0.168, -0.01);
+  visorMount.rotation.y = 0.07;
   gun.add(visorMount);
 
-  // Pedestal riser
-  visorMount.add(mesh(beveledBox(0.042, 0.055, 0.065, 0.006), darkMetal, 0, -0.075, 0, false));
-  // Outer armored rectangular housing bezel (large & readable!)
-  const sw = 0.175, sh = 0.148, sd = 0.055;
-  visorMount.add(mesh(beveledBox(sw + 0.032, sh + 0.032, sd, 0.008), darkMetal, 0, 0.02, 0.015, false));
-  // Top visor sun-hood & status LEDs
-  visorMount.add(mesh(beveledBox(sw + 0.034, 0.016, 0.07, 0.004), plateMat, 0, sh / 2 + 0.032, -0.005, false));
-  visorMount.add(mesh(new THREE.BoxGeometry(0.016, 0.006, 0.008), redLed, -sw / 2 + 0.01, -sh / 2 + 0.005, -0.016, false));
-  visorMount.add(mesh(new THREE.BoxGeometry(0.016, 0.006, 0.008), cyanGlow, -sw / 2 + 0.032, -sh / 2 + 0.005, -0.016, false));
+  // Sleek twin angled mount struts (replaces blocky pedestal)
+  for (const s of [-1, 1]) {
+    const st = mesh(beveledBox(0.016, 0.065, 0.095, 0.004), gunMetal, s * 0.032, -0.068, 0.01, false);
+    st.rotation.z = -s * 0.18;
+    visorMount.add(st);
+  }
 
-  // Digital Infrared / Thermal Screen Shader
+  // Sculpted Chamfered Octagonal Outer Bezel Housing (Halo optic silhouette!)
+  const sw = 0.186, sh = 0.146, sd = 0.052;
+  const housing = mesh(chamferedOctagonGeo(sw + 0.034, sh + 0.032, sd, 0.034, 0.008), darkMetal, 0, 0.02, 0.014, false);
+  visorMount.add(housing);
+
+  // Swept armored side-wings & curved brow hood flanking the octagonal visor
+  for (const s of [-1, 1]) {
+    const wing = mesh(beveledBox(0.022, 0.082, 0.072, 0.005), armorMat, s * (sw / 2 + 0.024), 0.02, 0.008, false);
+    wing.rotation.z = -s * 0.12;
+    visorMount.add(wing);
+    visorMount.add(mesh(new THREE.BoxGeometry(0.006, 0.032, 0.008), cyanGlow, s * (sw / 2 + 0.026), 0.02, -0.029, false));
+  }
+  const hood = mesh(chamferedOctagonGeo(sw + 0.02, 0.02, 0.072, 0.008, 0.004), gunMetal, 0, sh / 2 + 0.034, -0.004, false);
+  visorMount.add(hood);
+  // Subtle micro telemetry LEDs on lower bezel
+  visorMount.add(mesh(new THREE.BoxGeometry(0.016, 0.005, 0.006), redLed, -0.042, -sh / 2 + 0.004, -0.021, false));
+  visorMount.add(mesh(new THREE.BoxGeometry(0.024, 0.005, 0.006), amberLed, -0.015, -sh / 2 + 0.004, -0.021, false));
+  visorMount.add(mesh(new THREE.BoxGeometry(0.016, 0.005, 0.006), cyanGlow, 0.015, -sh / 2 + 0.004, -0.021, false));
+
+  // Chamfered Halo-Style Digital Infrared / Thermal Screen Shader
   const heatArr = Array.from({ length: 8 }, () => new THREE.Vector4(-10, -10, 0, 0));
   const visorMat = new THREE.ShaderMaterial({
+    transparent: true,
     uniforms: {
       tScope: { value: null },
       uTime: { value: 0 },
-      uHeat: { value: heatArr },     // xy = UV on scope, z = radius, w = intensity (1=hostile, 0.5=crate)
+      uHeat: { value: heatArr },
       uHeatCount: { value: 0 },
     },
     vertexShader: `
@@ -262,14 +336,13 @@ export function buildViewmodel() {
       uniform int uHeatCount;
       varying vec2 vUv;
 
-      // FLIR / Infrared thermal palette: cold deep blue/violet -> IR crimson -> hot amber -> white-hot
       vec3 thermalPalette(float t) {
         t = clamp(t, 0.0, 1.0);
-        vec3 c0 = vec3(0.03, 0.05, 0.18);   // cold shadow / sky
-        vec3 c1 = vec3(0.18, 0.06, 0.38);   // cool terrain
-        vec3 c2 = vec3(0.68, 0.14, 0.22);   // warm slopes
-        vec3 c3 = vec3(0.98, 0.58, 0.10);   // sunlit ridge / heat
-        vec3 c4 = vec3(1.00, 0.98, 0.85);   // white-hot signature
+        vec3 c0 = vec3(0.02, 0.05, 0.18);
+        vec3 c1 = vec3(0.16, 0.06, 0.36);
+        vec3 c2 = vec3(0.68, 0.14, 0.22);
+        vec3 c3 = vec3(0.98, 0.58, 0.10);
+        vec3 c4 = vec3(1.00, 0.98, 0.85);
         if (t < 0.25) return mix(c0, c1, t / 0.25);
         if (t < 0.52) return mix(c1, c2, (t - 0.25) / 0.27);
         if (t < 0.80) return mix(c2, c3, (t - 0.52) / 0.28);
@@ -278,12 +351,17 @@ export function buildViewmodel() {
 
       void main() {
         vec2 uv = vUv;
+        vec2 c = uv - 0.5;
+
+        // Chamfered Halo octagonal glass mask (clips corners cleanly!)
+        float oct = abs(c.x) + abs(c.y);
+        float box = max(abs(c.x), abs(c.y));
+        if (oct > 0.80 || box > 0.495) discard;
+
         vec3 src = texture2D(tScope, uv).rgb;
         float lum = dot(src, vec3(0.299, 0.587, 0.114));
-        // Boost contrast so lunar terrain topography pops cleanly in IR
         float heat = clamp(pow(lum * 1.45, 0.78), 0.0, 1.0);
 
-        // Edge-enhance terrain silhouettes for crisp digital visor look
         vec2 px = vec2(1.0 / 256.0);
         float lR = dot(texture2D(tScope, uv + vec2(px.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
         float lU = dot(texture2D(tScope, uv + vec2(0.0, px.y)).rgb, vec3(0.299, 0.587, 0.114));
@@ -291,7 +369,7 @@ export function buildViewmodel() {
 
         vec3 col = thermalPalette(heat * 0.72 + edge * 0.45);
 
-        // Inject blazing thermal heat signatures for hostile enemies / drones / targets!
+        // Enemy & target thermal heat signatures
         for (int i = 0; i < 8; i++) {
           if (i >= uHeatCount) break;
           vec4 h = uHeat[i];
@@ -301,7 +379,6 @@ export function buildViewmodel() {
             float halo = exp(-d * 1.8) * 0.55 * h.w;
             col = mix(col, thermalPalette(0.65 + core * 0.55), clamp(halo + core, 0.0, 1.0));
             col += vec3(1.0, 0.92, 0.7) * core * 0.85;
-            // Subtle thermal lock box around hot enemy signatures
             vec2 ad = abs(uv - h.xy);
             float boxR = h.z * 1.35;
             if (max(ad.x, ad.y) < boxR && max(ad.x, ad.y) > boxR - 0.008 && min(ad.x, ad.y) > boxR * 0.45) {
@@ -310,36 +387,42 @@ export function buildViewmodel() {
           }
         }
 
-        // Digital scanlines & subtle rolling refresh bar
-        float scan = 0.91 + 0.09 * sin(uv.y * 240.0 + uTime * 4.0);
+        // Digital scanlines & subtle refresh sweep
+        float scan = 0.92 + 0.08 * sin(uv.y * 240.0 + uTime * 4.0);
         float sweep = 1.0 + 0.08 * exp(-pow(fract(uv.y - uTime * 0.22) - 0.5, 2.0) * 90.0);
         col *= scan * sweep;
 
-        // Digital crosshair + glowing red dot center
-        vec2 c = uv - 0.5;
+        // Halo-style holographic circular range ring + crosshairs + red dot
         float r = length(c);
-        if ((abs(c.x) < 0.003 && abs(c.y) > 0.03 && abs(c.y) < 0.14) ||
-            (abs(c.y) < 0.003 && abs(c.x) > 0.03 && abs(c.x) < 0.14)) {
-          col = mix(col, vec3(0.4, 1.0, 0.75), 0.75);
+        if (abs(r - 0.18) < 0.004 && (abs(c.x) > 0.05 && abs(c.y) > 0.05)) {
+          col = mix(col, vec3(0.35, 0.95, 1.0), 0.75);
         }
-        if (r < 0.016) col = mix(col, vec3(1.0, 0.2, 0.12), smoothstep(0.016, 0.004, r));
+        if ((abs(c.x) < 0.003 && abs(c.y) > 0.03 && abs(c.y) < 0.13) ||
+            (abs(c.y) < 0.003 && abs(c.x) > 0.03 && abs(c.x) < 0.13)) {
+          col = mix(col, vec3(0.4, 1.0, 0.8), 0.8);
+        }
+        if (r < 0.015) col = mix(col, vec3(1.0, 0.2, 0.12), smoothstep(0.015, 0.004, r));
 
-        // Inner digital border vignette
-        float vig = smoothstep(0.54, 0.34, max(abs(c.x), abs(c.y)));
-        col *= 0.45 + 0.55 * vig;
+        // Glowing cyan octagonal inner bezel outline
+        if (oct > 0.785 || box > 0.482) {
+          col = mix(col, vec3(0.35, 0.92, 1.0), 0.85);
+        }
+
+        // Subtle curved glass highlight reflection across upper-left corner
+        float gloss = smoothstep(0.38, 0.0, length(c - vec2(-0.24, 0.24))) * 0.12;
+        col += vec3(0.55, 0.85, 1.0) * gloss;
 
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
 
-  // Note: gun is rotated Y by PI, so facing the camera (-Z in viewmodel space) is -Z in gun local space!
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), visorMat);
-  screen.position.set(0, 0.02, -sd / 2 + 0.013);
+  screen.position.set(0, 0.02, -0.022);
   screen.rotation.y = Math.PI;
   visorMount.add(screen);
 
   const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.032, -0.78);
+  muzzle.position.set(0, 0.038, -0.78);
   root.add(muzzle);
 
   return { root, gun, muzzle, visorMat, heatArr };

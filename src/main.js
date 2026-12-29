@@ -10,6 +10,7 @@ import { buildTerrain, heightAt, normalAt, findDeposits, bakeTerrain, buildAreaM
 import { makeTerrainTextures } from './terrainTextures.js';
 import { buildDeposit, buildRocks, buildSky, makeRadialTexture, lumeniteMat } from './models.js';
 import { buildTank } from './tankMesh.js';
+import { buildCockpit } from './cockpitMesh.js';
 import { buildSuit, buildViewmodel } from './suitMesh.js';
 import { buildProps, buildArk } from './propsMesh.js';
 import { buildScenario } from './tutorial.js';
@@ -99,6 +100,9 @@ const scenario = buildScenario(scene);
 // --- Warden Mk-II Hover Tank & Halo-style EVA Battle Suit
 const tank = buildTank();
 scene.add(tank.root);
+
+const cockpit = buildCockpit();
+camera.add(cockpit.root);
 
 const suit = buildSuit();
 suit.root.visible = false;
@@ -692,6 +696,8 @@ function stepMining(dt) {
 
 /* ================================================================ camera & models */
 let shakeT = 0;
+const cabPrevVel = new V3(), cabOff = new V3(), cabRot = new V3();
+let cabPrevYaw = START_YAW;
 function updateCamera(dt) {
   game.shake = Math.max(0, game.shake - dt * 1.8); shakeT += dt;
   const wantAds = game.mode === 'foot' && rightDown;
@@ -746,7 +752,7 @@ function updateCamera(dt) {
   camera.position.x += Math.sin(shakeT * 71) * 0.05 * sh;
   camera.position.y += Math.sin(shakeT * 83) * 0.05 * sh;
 
-  // Update 1st-person Laser Carbine viewmodel (BZ1-style: positioned on the right, zooms closer on RMB without blocking center!)
+  // Update 1st-person Laser Carbine viewmodel (Halo-style on right side, stays in frame on zoom)
   viewmodel.root.visible = game.mode === 'foot' && !game.thirdPerson;
   if (viewmodel.root.visible) {
     const bob = P.grounded ? Math.sin(P.walkCycle * 2) * 0.007 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 3) * (1 - game.adsBlend * 0.75) : 0;
@@ -755,6 +761,45 @@ function updateCamera(dt) {
     const vz = lerp(-0.50, -0.56, game.adsBlend) + P.recoil * 0.04;
     viewmodel.root.position.set(vx, vy, vz);
     viewmodel.root.rotation.set(P.recoil * 0.035, 0.04, 0);
+  }
+
+  // Update 3D Tank Cockpit Interior + Inertial G-Force Parallax (Battlezone 98 Redux feel!)
+  cockpit.root.visible = game.mode === 'tank' && !game.thirdPerson;
+  if (cockpit.root.visible) {
+    // Track actual forward/lateral acceleration & yaw turn velocity for true pilot-in-seat inertia
+    const invDt = dt > 0.0001 ? 1 / dt : 0;
+    const dvx = (T.vel.x - cabPrevVel.x) * invDt;
+    const dvy = (T.vel.y - cabPrevVel.y) * invDt;
+    const dvz = (T.vel.z - cabPrevVel.z) * invDt;
+    cabPrevVel.copy(T.vel);
+
+    _f.set(Math.sin(T.yaw), 0, Math.cos(T.yaw));
+    leftOf(T.yaw, _l);
+    const accelFwd = clamp(dvx * _f.x + dvz * _f.z, -24, 24);
+    const accelLeft = clamp(dvx * _l.x + dvz * _l.z, -24, 24);
+    const yawRate = clamp(angleDiff(cabPrevYaw, aimYaw) * invDt, -4.5, 4.5);
+    cabPrevYaw = aimYaw;
+
+    // Target inertial offsets:
+    // - Accelerating forward pushes pilot head back -> see more of bottom dash & upper struts until speed stabilizes!
+    // - Strafing left or turning left shifts cockpit left -> see more of the RIGHT side of the cockpit!
+    const tgtX = clamp(-accelLeft * 0.0038 - yawRate * 0.038 - T.strafeInput * 0.032, -0.14, 0.14);
+    const tgtY = clamp(accelFwd * 0.0024 - dvy * 0.003 + T.throttleInput * 0.018, -0.08, 0.085);
+    const tgtZ = clamp(-accelFwd * 0.0032 - T.throttleInput * 0.022, -0.09, 0.07);
+    const tgtRoll = clamp(accelLeft * 0.0028 + yawRate * 0.03 + T.strafeInput * 0.035, -0.09, 0.09);
+    const tgtYaw = clamp(yawRate * 0.045 + T.strafeInput * 0.025, -0.11, 0.11);
+    const tgtPitch = clamp(-accelFwd * 0.0018 - dvy * 0.002, -0.055, 0.055);
+
+    const k = Math.min(1, 7.5 * Math.max(dt, 0.016));
+    cabOff.x = lerp(cabOff.x, tgtX, k);
+    cabOff.y = lerp(cabOff.y, tgtY, k);
+    cabOff.z = lerp(cabOff.z, tgtZ, k);
+    cabRot.x = lerp(cabRot.x, tgtPitch, k);
+    cabRot.y = lerp(cabRot.y, tgtYaw, k);
+    cabRot.z = lerp(cabRot.z, tgtRoll, k);
+
+    cockpit.rig.position.set(cabOff.x, cabOff.y, cabOff.z);
+    cockpit.rig.rotation.set(cabRot.x, cabRot.y, cabRot.z);
   }
 }
 
