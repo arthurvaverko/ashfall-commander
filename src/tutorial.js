@@ -11,9 +11,9 @@ export function buildScenario(scene) {
   const tex = makePanelTexture([96, 86, 82], '#ff4d2e');
   const armorMat = new THREE.MeshStandardMaterial({ map: tex, metalness: 0.65, roughness: 0.42 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, metalness: 0.85, roughness: 0.35 });
-  const redGlow = new THREE.MeshBasicMaterial({ color: glowColor(3.4, 0.35, 0.25) });
-  const amberGlow = new THREE.MeshBasicMaterial({ color: glowColor(3.0, 1.6, 0.25) });
-  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.35, 2.2, 3.0) });
+  const redGlow = new THREE.MeshBasicMaterial({ color: glowColor(1.45, 0.22, 0.16) });
+  const amberGlow = new THREE.MeshBasicMaterial({ color: glowColor(1.25, 0.72, 0.18) });
+  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.22, 1.05, 1.4) });
 
   const targets = [];   // destructible objects & hostile drones
   const debris = [];    // flying chunks from destroyed targets

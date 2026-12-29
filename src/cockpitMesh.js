@@ -102,16 +102,16 @@ export function buildCockpit() {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x111419, metalness: 0.85, roughness: 0.45 });
   const dashTex = makeDashTexture();
   const dashMat = new THREE.MeshStandardMaterial({
-    map: dashTex, emissiveMap: dashTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.85,
-    metalness: 0.4, roughness: 0.5,
+    map: dashTex, emissiveMap: dashTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.52,
+    metalness: 0.4, roughness: 0.55,
   });
   const hazMat = new THREE.MeshStandardMaterial({ map: makeHazardTexture(), metalness: 0.35, roughness: 0.55 });
   const padTex = makeOverheadPadTexture();
   const padMat = new THREE.MeshStandardMaterial({
-    map: padTex, emissiveMap: padTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.9,
-    metalness: 0.3, roughness: 0.45,
+    map: padTex, emissiveMap: padTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.52,
+    metalness: 0.3, roughness: 0.5,
   });
-  const cyanLed = new THREE.MeshBasicMaterial({ color: glowColor(0.3, 1.5, 2.2) });
+  const cyanLed = new THREE.MeshBasicMaterial({ color: glowColor(0.18, 0.78, 1.1) });
 
   // --- 1. BOTTOM INSTRUMENT DASHBOARD (sits cleanly along bottom ~10% of screen, rises on accel!)
   const dash = new THREE.Group();

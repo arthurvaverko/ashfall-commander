@@ -235,9 +235,9 @@ export function buildViewmodel() {
   const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262e39, metalness: 0.88, roughness: 0.28 });
   const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b4844, metalness: 0.62, roughness: 0.36 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x62707e, metalness: 0.85, roughness: 0.24 });
-  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.32, 1.85, 2.65) });
-  const amberLed = new THREE.MeshBasicMaterial({ color: glowColor(2.6, 1.3, 0.25) });
-  const redLed = new THREE.MeshBasicMaterial({ color: glowColor(3.0, 0.25, 0.2) });
+  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.18, 0.82, 1.18) });
+  const amberLed = new THREE.MeshBasicMaterial({ color: glowColor(1.15, 0.62, 0.15) });
+  const redLed = new THREE.MeshBasicMaterial({ color: glowColor(1.35, 0.18, 0.14) });
 
   const gun = new THREE.Group();
   gun.rotation.y = Math.PI; // camera looks along -Z, rifle points along +Z

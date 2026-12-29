@@ -394,7 +394,7 @@ function drawFrame(g, w, h, S) {
 }
 
 // Preallocated buffers for 3D terrain sim-grid radar (zero per-frame allocations)
-const RAD_N = 20;
+const RAD_N = 34;
 const RAD_V = RAD_N + 1;
 const radSX = new Float32Array(RAD_V * RAD_V);
 const radSY = new Float32Array(RAD_V * RAD_V);
@@ -403,7 +403,7 @@ const radIn = new Uint8Array(RAD_V * RAD_V);
 
 /**
  * Battlezone-style 3D Terrain Sim-Grid Radar:
- * Tilted dark elliptical dish, live 3D wireframe terrain heightfield rotated to heading,
+ * Tilted dark elliptical dish, live dense 3D wireframe terrain heightfield rotated to heading,
  * white FOV cone rays, orbiting N/E/S/W badges, and 3D-elevated unit/target/crystal blips.
  */
 function drawRadar3D(g, rcx, rcy, rx, ry, u, S) {
@@ -415,15 +415,15 @@ function drawRadar3D(g, rcx, rcy, rx, ry, u, S) {
   g.save();
 
   // 1. Dark tilted elliptical radar base dish
-  g.fillStyle = 'rgba(2, 9, 7, 0.86)';
+  g.fillStyle = 'rgba(2, 9, 7, 0.88)';
   g.beginPath();
   g.ellipse(rcx, rcy, rx * 1.03, ry * 1.04, 0, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = 'rgba(40, 210, 105, 0.35)';
+  g.strokeStyle = 'rgba(40, 210, 105, 0.38)';
   g.lineWidth = 1.4 * u;
   g.stroke();
 
-  // 2. Sample & project live 21x21 terrain heightfield in heading-up space
+  // 2. Sample & project live 35x35 dense terrain heightfield in heading-up space
   for (let iz = 0; iz <= RAD_N; iz++) {
     const nz = (iz / RAD_N) * 2 - 1;       // -1 (back) .. +1 (forward)
     const fDist = nz * range;
@@ -431,30 +431,28 @@ function drawRadar3D(g, rcx, rcy, rx, ry, u, S) {
       const nx = (ix / RAD_N) * 2 - 1;     // -1 (left) .. +1 (right)
       const k = iz * RAD_V + ix;
       const r2 = nx * nx + nz * nz;
-      if (r2 > 1.04) { radIn[k] = 0; continue; }
+      if (r2 > 1.03) { radIn[k] = 0; continue; }
       radIn[k] = 1;
       const rDist = nx * range;            // right = -left = (-cosY, sinY)
       const wx = cx + fDist * sinY - rDist * cosY;
       const wz = cz + fDist * cosY + rDist * sinY;
       const dh = Math.max(-35, Math.min(85, heightAt(wx, wz) - cy));
       radDH[k] = dh;
-      // Subtle perspective foreshortening (back of dish slightly narrower than front)
       const persp = 1 - nz * 0.14;
       radSX[k] = rcx + nx * rx * persp;
       radSY[k] = rcy - nz * ry * persp - dh * elevK;
     }
   }
 
-  // 3. Draw Battlezone phosphor-green 3D wireframe terrain grid
-  g.lineWidth = 0.9 * u;
+  // 3. Draw dense Battlezone phosphor-green 3D wireframe terrain grid
+  g.lineWidth = 0.65 * u;
   for (let iz = 0; iz <= RAD_N; iz++) {
     for (let ix = 0; ix <= RAD_N; ix++) {
       const k = iz * RAD_V + ix;
       if (!radIn[k]) continue;
-      // Brightness scales subtly with terrain elevation (ridges glow brighter)
       const hNorm = Math.max(0, Math.min(1, (radDH[k] + 15) / 65));
-      const alpha = 0.28 + hNorm * 0.48;
-      g.strokeStyle = `rgba(34, ${Math.round(180 + hNorm * 75)}, ${Math.round(80 + hNorm * 55)}, ${alpha.toFixed(2)})`;
+      const alpha = 0.24 + hNorm * 0.50;
+      g.strokeStyle = `rgba(34, ${Math.round(175 + hNorm * 80)}, ${Math.round(75 + hNorm * 55)}, ${alpha.toFixed(2)})`;
       if (ix < RAD_N && radIn[k + 1]) {
         g.beginPath();
         g.moveTo(radSX[k], radSY[k]);

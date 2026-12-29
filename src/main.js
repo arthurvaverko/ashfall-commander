@@ -149,7 +149,7 @@ beam.visible = false; scene.add(beam);
 const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.56, 0.72, 1.08);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.22, 0.38, 1.45);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -514,7 +514,7 @@ function fireShell() {
     const s = 10 + Math.random() * 30;
     sparks.emit(_mz.x, _mz.y, _mz.z, converge.x * s + (Math.random() - 0.5) * 8, converge.y * s + (Math.random() - 0.5) * 8, converge.z * s + (Math.random() - 0.5) * 8, 0.32 + Math.random() * 0.35, 0.48, 2.5, 1.8, 0.9, 1);
   }
-  addFlash(_mz, 5, 0.12, 4);
+  addFlash(_mz, 3.6, 0.1, 1.8);
 }
 
 function fireLaser() {
@@ -539,10 +539,10 @@ function fireLaser() {
   mesh.lookAt(_mz.x + boltDir.x, _mz.y + boltDir.y, _mz.z + boltDir.z);
   scene.add(mesh);
   lasers.push({ mesh, pos: _mz.clone(), vel: boltDir.multiplyScalar(220), age: 0 });
-  addFlash(_mz, 1.1, 0.06, 2.5);
+  addFlash(_mz, 0.85, 0.05, 1.3);
 }
 
-function addFlash(p, size, life, intensity = 2) {
+function addFlash(p, size, life, intensity = 1.5) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color().setScalar(intensity) }));
   s.position.copy(p); s.scale.setScalar(size); scene.add(s);
   flashes.push({ s, life, life0: life, size });
@@ -551,8 +551,8 @@ function addFlash(p, size, life, intensity = 2) {
 function explode(p, radius = 12, dmg = 110) {
   normalAt(p.x, p.z, _n, 2);
   const ref = game.mode === 'tank' ? T.pos : P.pos, dist = ref.distanceTo(p);
-  addFlash(p, 38, 0.35, 3.4);
-  flashLight.position.copy(p).addScaledVector(_n, 4); flashLight.userData.t = 0.55; flashLight.intensity = 8500;
+  addFlash(p, 28, 0.32, 1.75);
+  flashLight.position.copy(p).addScaledVector(_n, 4); flashLight.userData.t = 0.5; flashLight.intensity = 3200;
   for (let i = 0; i < 200; i++) {
     const a = Math.random() * 6.283, e = Math.random() * 1.25, s = 6 + Math.random() * 38;
     sparks.emit(p.x, p.y + 0.5, p.z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s * 0.9 + 4, Math.sin(a) * Math.cos(e) * s, 0.7 + Math.random() * 1.5, 0.3 + Math.random() * 0.5, 2.6, 1.5 + Math.random() * 0.6, 0.6, 1);

@@ -116,10 +116,10 @@ export function buildDeposit(seed = 1) {
     const a = rnd() * 6.28; rk.position.set(Math.cos(a) * (2 + rnd() * 1.8), 0.2, Math.sin(a) * (2 + rnd() * 1.8));
     rk.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); rk.scale.y = 0.6; rk.castShadow = rk.receiveShadow = true; g.add(rk);
   }
-  glowTex ||= makeRadialTexture([[0, 'rgba(120,230,255,0.9)'], [0.25, 'rgba(60,190,255,0.35)'], [1, 'rgba(0,0,0,0)']]);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }));
-  sp.scale.set(26, 26, 1); sp.position.y = 2.5; g.add(sp);
-  const light = new THREE.PointLight(0x55ddff, 60, 40, 1.8); light.position.y = 3; g.add(light);
+  glowTex ||= makeRadialTexture([[0, 'rgba(120,230,255,0.65)'], [0.25, 'rgba(60,190,255,0.22)'], [1, 'rgba(0,0,0,0)']]);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.42 }));
+  sp.scale.set(15, 15, 1); sp.position.y = 2.5; g.add(sp);
+  const light = new THREE.PointLight(0x55ddff, 26, 32, 1.8); light.position.y = 3; g.add(light);
   return g;
 }
 
@@ -184,10 +184,10 @@ export function buildSky(sunDir, planetDir) {
   }));
   stars.frustumCulled = false; stars.renderOrder = -10; g.add(stars);
 
-  // sun
-  const sunTex = makeRadialTexture([[0, 'rgba(255,255,255,1)'], [0.06, 'rgba(255,250,235,1)'], [0.18, 'rgba(255,225,170,0.35)'], [0.5, 'rgba(255,190,120,0.06)'], [1, 'rgba(0,0,0,0)']], 256);
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, color: new THREE.Color(2.2, 2.1, 1.9) }));
-  sun.scale.set(5200, 5200, 1); sun.position.copy(sunDir).multiplyScalar(19000); sun.renderOrder = -5; g.add(sun);
+  // sun (crisp solar disc, controlled soft corona without excessive flare)
+  const sunTex = makeRadialTexture([[0, 'rgba(255,255,255,1)'], [0.06, 'rgba(255,248,230,0.95)'], [0.16, 'rgba(255,220,165,0.22)'], [0.42, 'rgba(255,185,120,0.03)'], [1, 'rgba(0,0,0,0)']], 256);
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, color: new THREE.Color(1.3, 1.22, 1.1) }));
+  sun.scale.set(3200, 3200, 1); sun.position.copy(sunDir).multiplyScalar(19000); sun.renderOrder = -5; g.add(sun);
 
   // the dead Earth
   const pc = canvas(1024, 512), pg = pc.getContext('2d'), ec = canvas(1024, 512), eg = ec.getContext('2d');

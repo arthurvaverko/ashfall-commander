@@ -44,10 +44,10 @@ export function buildTank() {
     color: 0x050c12, metalness: 0.96, roughness: 0.08,
     emissive: glowColor(0.02, 0.14, 0.22), emissiveIntensity: 0.6,
   });
-  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.25, 1.25, 1.95) });
-  const amberGlow = new THREE.MeshBasicMaterial({ color: glowColor(1.85, 0.95, 0.2) });
-  const redGlow = new THREE.MeshBasicMaterial({ color: glowColor(3.2, 0.25, 0.2) });
-  const lampMat = new THREE.MeshBasicMaterial({ color: glowColor(2.6, 2.5, 2.2) });
+  const cyanGlow = new THREE.MeshBasicMaterial({ color: glowColor(0.18, 0.78, 1.15) });
+  const amberGlow = new THREE.MeshBasicMaterial({ color: glowColor(1.05, 0.56, 0.14) });
+  const redGlow = new THREE.MeshBasicMaterial({ color: glowColor(1.35, 0.16, 0.12) });
+  const lampMat = new THREE.MeshBasicMaterial({ color: glowColor(1.25, 1.2, 1.08) });
 
   // ================================================================
   // 1. MULTI-TIER SCULPTED CENTRAL HULL
