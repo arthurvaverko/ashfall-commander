@@ -813,7 +813,7 @@ function updateModels(dt) {
   tank.root.position.copy(T.pos);
   tank.root.quaternion.copy(T.quat);
   tank.body.rotation.set(T.bankPitch, 0, T.bankRoll);
-  tank.canopyGroup.visible = game.thirdPerson || game.mode !== 'tank';
+  tank.canopyGroup.visible = !tank.hasGlb && (game.thirdPerson || game.mode !== 'tank');
   // Twin side-mounted rail cannons pitch smoothly with aimPitch + slight toe-in & independent recoil
   const pitch = -clamp(aimPitch, -0.45, 0.85);
   tank.cannonL.pivot.rotation.set(pitch, -0.02, 0);
