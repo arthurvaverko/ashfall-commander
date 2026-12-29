@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { SUN_AZ, SUN_EL, START_YAW } from './world.js';
 import { buildTerrain, heightAt, normalAt, findDeposits, bakeTerrain, buildAreaMapCanvas, HALF, WORLD } from './terrain.js';
-import { buildDeposit, buildRocks, buildSky, makeDetailTexture, makeRadialTexture, lumeniteMat } from './models.js';
+import { makeTerrainTextures } from './terrainTextures.js';
+import { buildDeposit, buildRocks, buildSky, makeRadialTexture, lumeniteMat } from './models.js';
 import { buildTank } from './tankMesh.js';
 import { buildSuit, buildViewmodel } from './suitMesh.js';
 import { buildProps, buildArk } from './propsMesh.js';
@@ -36,7 +37,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.94;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -45,15 +46,17 @@ scene.fog = new THREE.FogExp2(0x0b1320, 0.00052);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.15, 30000);
 scene.add(camera);
 
-// --- lighting
-const sun = new THREE.DirectionalLight(0xfff0dc, 2.75);
+// --- lighting: razor-crisp dynamic shadow frustum around player + deep lunar shadow contrast
+const sun = new THREE.DirectionalLight(0xfff1de, 3.25);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-const SH = 230;
-Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 1800 });
-sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.5;
+const SH = 185;
+Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 10, far: 1600 });
+sun.shadow.bias = -0.00018;
+sun.shadow.normalBias = 0.12;
+sun.shadow.radius = 1.6;
 scene.add(sun, sun.target);
-scene.add(new THREE.HemisphereLight(0x7592cc, 0x2a2e36, 0.28));
+scene.add(new THREE.HemisphereLight(0x6d89c8, 0x1d2129, 0.21));
 
 // --- image-based lighting
 {
@@ -67,17 +70,17 @@ scene.add(new THREE.HemisphereLight(0x7592cc, 0x2a2e36, 0.28));
   gnd.rotation.x = -Math.PI / 2; gnd.position.y = -3; env.add(gnd);
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(env, 0.02).texture;
-  scene.environmentIntensity = 0.34;
+  scene.environmentIntensity = 0.28;
 }
 
 // --- sky & world
 const sky = buildSky(sunDir, planetDir);
 scene.add(sky.group);
 
-const detailTex = makeDetailTexture();
+const terrainTextures = makeTerrainTextures();
 bakeTerrain();
 const areaMapCanvas = buildAreaMapCanvas(512);
-const terrain = buildTerrain(detailTex);
+const terrain = buildTerrain(terrainTextures, sunDir);
 scene.add(terrain);
 scene.add(buildRocks(5200));
 scene.add(buildProps());
