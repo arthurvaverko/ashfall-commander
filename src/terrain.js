@@ -183,12 +183,10 @@ export function buildTerrain(textures, sunDir) {
     }
   }
 
-  // Modern AAA Tri-Planar Slope/Height/Biome Splatting PBR Material
+  // Modern AAA Tri-Planar Slope/Height/Biome Splatting + True Normal Mapping PBR Material
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: textures.flat,
-    bumpMap: textures.flat,
-    bumpScale: 2.0,
     roughness: 0.94,
     metalness: 0.04,
   });
@@ -198,6 +196,10 @@ export function buildTerrain(textures, sunDir) {
     shader.uniforms.uTexSlope = { value: textures.slope };
     shader.uniforms.uTexCliff = { value: textures.cliff };
     shader.uniforms.uTexBasin = { value: textures.basin };
+    shader.uniforms.uTexFlatN = { value: textures.flatN };
+    shader.uniforms.uTexSlopeN = { value: textures.slopeN };
+    shader.uniforms.uTexCliffN = { value: textures.cliffN };
+    shader.uniforms.uTexBasinN = { value: textures.basinN };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -224,6 +226,10 @@ export function buildTerrain(textures, sunDir) {
         uniform sampler2D uTexSlope;
         uniform sampler2D uTexCliff;
         uniform sampler2D uTexBasin;
+        uniform sampler2D uTexFlatN;
+        uniform sampler2D uTexSlopeN;
+        uniform sampler2D uTexCliffN;
+        uniform sampler2D uTexBasinN;
         varying vec3 vWorldPos;
         varying vec3 vWorldNor;
         varying float vSunOcc;
@@ -240,15 +246,36 @@ export function buildTerrain(textures, sunDir) {
           return mix(mix(a, b, 0.45 + 0.15 * w), c, 0.30);
         }
 
-        // True Tri-Planar sampler for steep cliffs & canyon walls (zero vertical UV stretching!)
+        // Planar tangent-space normal perturbation in world space (for flat/slope/basin)
+        vec3 samplePlanarNormalW(sampler2D nTex, vec2 wp, float sc, vec3 wn, float strength) {
+          vec2 uv0 = wp * sc;
+          vec3 n0 = texture2D(nTex, uv0).rgb * 2.0 - 1.0;
+          vec3 n1 = texture2D(nTex, uv0 * 0.33 + vec2(3.1, 1.7)).rgb * 2.0 - 1.0;
+          vec2 xy = (n0.xy * 0.65 + n1.xy * 0.35) * strength;
+          return normalize(vec3(wn.x + xy.x, wn.y, wn.z + xy.y));
+        }
+
+        // True Tri-Planar Albedo sampler for steep cliffs & canyon walls
         vec3 sampleTriplanarCliff(sampler2D tex, vec3 wp, vec3 wn) {
           vec3 blend = pow(abs(wn), vec3(4.0));
           blend /= max(blend.x + blend.y + blend.z, 0.0001);
-          // Scale Y slightly tighter so horizontal geological strata pop cleanly on cliff faces
           vec3 cx = texture2D(tex, vec2(wp.z * 0.045, wp.y * 0.068)).rgb;
           vec3 cz = texture2D(tex, vec2(wp.x * 0.045, wp.y * 0.068)).rgb;
           vec3 cy = texture2D(tex, wp.xz * 0.055).rgb;
           return cx * blend.x + cy * blend.y + cz * blend.z;
+        }
+
+        // True Whiteout Tri-Planar World-Space Normal Mapping for stratified cliffs!
+        vec3 sampleTriplanarNormalW(sampler2D nTex, vec3 wp, vec3 wn, float strength) {
+          vec3 blend = pow(abs(wn), vec3(4.0));
+          blend /= max(blend.x + blend.y + blend.z, 0.0001);
+          vec3 tnx = texture2D(nTex, vec2(wp.z * 0.045, wp.y * 0.068)).rgb * 2.0 - 1.0;
+          vec3 tnz = texture2D(nTex, vec2(wp.x * 0.045, wp.y * 0.068)).rgb * 2.0 - 1.0;
+          vec3 tny = texture2D(nTex, wp.xz * 0.055).rgb * 2.0 - 1.0;
+          vec3 nx = vec3(wn.x, wn.y + tnx.y * strength, wn.z + tnx.x * strength);
+          vec3 nz = vec3(wn.x + tnz.x * strength, wn.y + tnz.y * strength, wn.z);
+          vec3 ny = vec3(wn.x + tny.x * strength, wn.y, wn.z + tny.y * strength);
+          return normalize(nx * blend.x + ny * blend.y + nz * blend.z);
         }`
       )
       .replace(
@@ -256,7 +283,6 @@ export function buildTerrain(textures, sunDir) {
         `vec3 wn = normalize(vWorldNor);
         float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
 
-        // Compute clean geological splat weights: flat regolith vs mountain scree vs stratified cliff vs canyon basin
         float cliffW = smoothstep(0.24, 0.48, slope);
         float slopeW = smoothstep(0.08, 0.24, slope) * (1.0 - cliffW);
         float basinW = (1.0 - smoothstep(-20.0, -5.0, vWorldPos.y)) * (1.0 - smoothstep(0.14, 0.32, slope));
@@ -268,9 +294,28 @@ export function buildTerrain(textures, sunDir) {
         vec3 cBasin = sampleAntiTile(uTexBasin, vWorldPos.xz, 0.070);
 
         vec3 splat = cFlat * flatW + cSlope * slopeW + cCliff * cliffW + cBasin * basinW;
-        // Crisp rock contrast boost
         splat = (splat - 0.5) * 1.24 + 0.54;
         diffuseColor.rgb *= splat;`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 wn2 = normalize(vWorldNor);
+          float sl2 = 1.0 - clamp(wn2.y, 0.0, 1.0);
+          float cW = smoothstep(0.24, 0.48, sl2);
+          float sW = smoothstep(0.08, 0.24, sl2) * (1.0 - cW);
+          float bW = (1.0 - smoothstep(-20.0, -5.0, vWorldPos.y)) * (1.0 - smoothstep(0.14, 0.32, sl2));
+          float fW = max(0.0, 1.0 - cW - sW - bW);
+
+          vec3 nFlat  = samplePlanarNormalW(uTexFlatN,  vWorldPos.xz, 0.085, wn2, 0.55);
+          vec3 nSlope = samplePlanarNormalW(uTexSlopeN, vWorldPos.xz, 0.065, wn2, 0.78);
+          vec3 nCliff = sampleTriplanarNormalW(uTexCliffN, vWorldPos, wn2, 0.95);
+          vec3 nBasin = samplePlanarNormalW(uTexBasinN, vWorldPos.xz, 0.070, wn2, 0.55);
+
+          vec3 worldPerturbed = normalize(nFlat * fW + nSlope * sW + nCliff * cW + nBasin * bW);
+          normal = normalize((viewMatrix * vec4(worldPerturbed, 0.0)).xyz);
+        }`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -278,14 +323,12 @@ export function buildTerrain(textures, sunDir) {
         float rSlope = 1.0 - clamp(normalize(vWorldNor).y, 0.0, 1.0);
         float rCliff = smoothstep(0.24, 0.48, rSlope);
         float rBasin = (1.0 - smoothstep(-20.0, -5.0, vWorldPos.y)) * (1.0 - rCliff);
-        // Dusty regolith = ultra matte (0.95), basalt cliff rock = mineral sheen (0.72), frosted canyon basin = 0.50
         roughnessFactor = mix(0.95, 0.72, rCliff);
         roughnessFactor = mix(roughnessFactor, 0.52, rBasin * 0.75);`
       )
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        // Apply physically accurate baked raymarched mountain/canyon/crater horizon shadows
         float hShadow = mix(0.06, 1.0, clamp(vSunOcc, 0.0, 1.0));
         reflectedLight.directDiffuse *= hShadow;
         reflectedLight.directSpecular *= hShadow;`

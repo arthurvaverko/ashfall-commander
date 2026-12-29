@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { SUN_AZ, SUN_EL, START_YAW } from './world.js';
@@ -14,6 +15,7 @@ import { buildCockpit } from './cockpitMesh.js';
 import { buildSuit, buildViewmodel } from './suitMesh.js';
 import { buildProps, buildArk } from './propsMesh.js';
 import { buildScenario } from './tutorial.js';
+import { loadOptionalModels } from './assetLoader.js';
 import { Particles } from './fx.js';
 import { drawHUD } from './hud.js';
 import { Sound } from './audio.js';
@@ -111,6 +113,7 @@ scene.add(suit.root);
 const viewmodel = buildViewmodel();
 viewmodel.root.visible = false;
 camera.add(viewmodel.root);
+loadOptionalModels({ tank, suit, viewmodel });
 
 // Live Picture-in-Picture Infrared / Thermal Scope Camera & RenderTarget (BZ1-inspired digital visor)
 const scopeCam = new THREE.PerspectiveCamera(26, 0.175 / 0.148, 0.4, 15000);
@@ -145,7 +148,7 @@ const beam = new THREE.Mesh(
 );
 beam.visible = false; scene.add(beam);
 
-// --- post processing
+// --- post processing (MSAA + subtle bloom + ACES + film grade + SMAA edge anti-aliasing)
 const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
@@ -160,17 +163,19 @@ const grade = new ShaderPass({
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv - 0.5; float r2 = dot(c,c);
-      vec2 off = c * r2 * 0.01;
+      vec2 off = c * r2 * 0.008;
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col = mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.94);
       col *= vec3(0.97, 1.0, 1.04);
-      col = (col - 0.5) * 1.05 + 0.5;
-      col *= 1.0 - smoothstep(0.2, 0.65, r2) * 0.38;
-      col += (hash(vUv * 1024.0 + fract(uTime)) - 0.5) * 0.022;
+      col = (col - 0.5) * 1.06 + 0.5;
+      col *= 1.0 - smoothstep(0.2, 0.65, r2) * 0.36;
+      col += (hash(vUv * 1024.0 + fract(uTime)) - 0.5) * 0.018;
       gl_FragColor = vec4(col, 1.0);
     }`,
 });
 composer.addPass(grade);
+const smaa = new SMAAPass();
+composer.addPass(smaa);
 
 /* ================================================================ HUD, audio, input */
 const hud = document.getElementById('hud');
