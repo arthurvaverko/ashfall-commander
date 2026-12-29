@@ -177,7 +177,7 @@ export function buildSky(sunDir, planetDir) {
   geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
   const stars = new THREE.Points(geo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     uniforms: { uPx: { value: 1 } },
     vertexShader: 'attribute vec3 aColor; attribute float aSize; uniform float uPx; varying vec3 vC; void main(){ vC=aColor; gl_PointSize=aSize*uPx; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'varying vec3 vC; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); gl_FragColor=vec4(vC*a,1.); }',
@@ -186,7 +186,7 @@ export function buildSky(sunDir, planetDir) {
 
   // sun
   const sunTex = makeRadialTexture([[0, 'rgba(255,255,255,1)'], [0.06, 'rgba(255,250,235,1)'], [0.18, 'rgba(255,225,170,0.35)'], [0.5, 'rgba(255,190,120,0.06)'], [1, 'rgba(0,0,0,0)']], 256);
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(2.2, 2.1, 1.9) }));
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, color: new THREE.Color(2.2, 2.1, 1.9) }));
   sun.scale.set(5200, 5200, 1); sun.position.copy(sunDir).multiplyScalar(19000); sun.renderOrder = -5; g.add(sun);
 
   // the dead Earth
@@ -206,9 +206,9 @@ export function buildSky(sunDir, planetDir) {
   }
   const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
   const etex = new THREE.CanvasTexture(ec); etex.colorSpace = THREE.SRGBColorSpace;
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), new THREE.MeshStandardMaterial({ map: ptex, emissiveMap: etex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 1 }));
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), new THREE.MeshStandardMaterial({ map: ptex, emissiveMap: etex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 1, fog: false }));
   planet.scale.setScalar(1500); planet.position.copy(planetDir).multiplyScalar(15000); planet.rotation.y = 1.1; g.add(planet);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeRadialTexture([[0.55, 'rgba(120,150,200,0.18)'], [0.62, 'rgba(120,150,200,0.07)'], [1, 'rgba(0,0,0,0)']], 256), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeRadialTexture([[0.55, 'rgba(120,150,200,0.18)'], [0.62, 'rgba(120,150,200,0.07)'], [1, 'rgba(0,0,0,0)']], 256), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
   halo.scale.setScalar(4200); halo.position.copy(planet.position); halo.renderOrder = -4; g.add(halo);
   return { group: g, stars, planet };
 }

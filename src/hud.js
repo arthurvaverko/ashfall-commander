@@ -73,6 +73,24 @@ export function drawHUD(g, S) {
     txt(g, `${Math.round(S.obj.dist)}m`, ox, oy + 28 * u, 16 * u, S.obj.color || C1, 'center', 700);
   }
 
+  // ---- In-world 3D Custom Target Waypoint (set via M Area Map)
+  if (S.customMarker && S.customMarker.screen) {
+    const [mx, my] = [S.customMarker.screen[0] * w, S.customMarker.screen[1] * h];
+    const pulse = 1 + 0.14 * Math.sin(S.time * 6);
+    const sz = 13 * u * pulse;
+    g.save();
+    g.strokeStyle = '#ff66e8';
+    g.lineWidth = 2.2 * u;
+    g.translate(mx, my);
+    g.rotate(Math.PI / 4);
+    g.strokeRect(-sz, -sz, sz * 2, sz * 2);
+    g.fillStyle = '#ff66e8';
+    g.fillRect(-3.5 * u, -3.5 * u, 7 * u, 7 * u);
+    g.restore();
+    txt(g, 'TARGET', mx, my - 22 * u, 13 * u, '#ff88ee', 'center', 700);
+    txt(g, `${Math.round(S.customMarker.dist)}m`, mx, my + 30 * u, 16 * u, '#ff88ee', 'center', 700);
+  }
+
   // ---- Minimal Top Compass Tape
   const tw = 440 * u;
   g.save();
@@ -95,7 +113,7 @@ export function drawHUD(g, S) {
   g.beginPath(); g.moveTo(cx, 58 * u); g.lineTo(cx - 5 * u, 66 * u); g.lineTo(cx + 5 * u, 66 * u); g.fill();
 
   // ---- Center Reticle (Tank / Suit Hip / Suit Red-Dot Zoom)
-  drawReticle(g, w, h, cx, cy, u, S);
+  if (!S.areaMap) drawReticle(g, w, h, cx, cy, u, S);
 
   // ---- Hit Confirmation Marker
   if (S.hitMarker > 0) {
@@ -109,14 +127,34 @@ export function drawHUD(g, S) {
     g.restore();
   }
 
-  // ---- LEFT SIDE: In-World Tutorial Objective Card (clean, compact)
-  if (S.obj) {
+  // ---- LEFT SIDE: Objective Card (flashes when new or waypoint set, then fades out cleanly)
+  const activeObj = S.customMarker ? {
+    step: 'NAV',
+    title: `CUSTOM TARGET  (${Math.round(S.customMarker.dist)}m)`,
+    hint: 'Follow magenta nav-diamond · [M] Area Map to move/clear',
+    sub: S.obj ? `Mission: ${S.obj.title}` : 'Free exploration active',
+    color: '#ff66e8',
+  } : S.obj;
+
+  if (activeObj && S.objAlpha > 0.01) {
+    g.save();
+    g.globalAlpha = S.objAlpha;
     const ox = 28 * u, oy = 84 * u, ow = 435 * u, oh = 94 * u;
-    panel(g, ox, oy, ow, oh, S.obj.color || C1);
-    txt(g, `OBJECTIVE  ${S.obj.step}`, ox + 14 * u, oy + 22 * u, 13 * u, S.obj.color || C1, 'left', 700);
-    txt(g, S.obj.title, ox + 14 * u, oy + 44 * u, 20 * u, '#eef9ff', 'left', 700);
-    txt(g, S.obj.hint, ox + 14 * u, oy + 65 * u, 14 * u, C2, 'left', 600);
-    txt(g, S.obj.sub, ox + 14 * u, oy + 83 * u, 13 * u, C1M, 'left', 500);
+    panel(g, ox, oy, ow, oh, activeObj.color || C1);
+    // Bright flash pulse when a new objective or waypoint arrives
+    if (S.objFlash > 0) {
+      const f = Math.sin(S.objFlash * 16) * 0.5 + 0.5;
+      g.fillStyle = `rgba(160, 240, 255, ${(0.24 * f * Math.min(1, S.objFlash)).toFixed(3)})`;
+      g.fillRect(ox, oy, ow, oh);
+      g.strokeStyle = activeObj.color || C1;
+      g.lineWidth = 2 * u;
+      g.strokeRect(ox + 1, oy + 1, ow - 2, oh - 2);
+    }
+    txt(g, `OBJECTIVE  ${activeObj.step}`, ox + 14 * u, oy + 22 * u, 13 * u, activeObj.color || C1, 'left', 700);
+    txt(g, activeObj.title, ox + 14 * u, oy + 44 * u, 20 * u, '#eef9ff', 'left', 700);
+    txt(g, activeObj.hint, ox + 14 * u, oy + 65 * u, 14 * u, C2, 'left', 600);
+    txt(g, activeObj.sub, ox + 14 * u, oy + 83 * u, 13 * u, C1M, 'left', 500);
+    g.restore();
   }
 
   // ---- LEFT BOTTOM: Compact Vehicle / Suit Telemetry
@@ -142,12 +180,14 @@ export function drawHUD(g, S) {
     txt(g, `${Math.round(S.o2 * 100)}%`, lx + lw - 12 * u, ly + 102 * u, 13 * u, oCol, 'right', 700);
   }
 
-  // ---- RIGHT TOP: Minimal Keybind Reference (quiet & clean)
+  // ---- RIGHT TOP: Auto-Fading Keybind Reference ([H] recalls anytime)
   const kx = w - 248 * u, ky = 84 * u, kw = 220 * u;
   const binds = S.mode === 'tank'
-    ? [['WASD', 'Thrust / Strafe'], ['MOUSE', 'Steer & Aim'], ['LMB', '120mm Cannon'], ['SPACE', 'Jump Jets'], ['V', '1st / 3rd View'], ['F', 'Bail Out (EVA)'], ['T', 'Threat Vision']]
-    : [['WASD', 'Move · Shift Run'], ['RMB', 'Red Dot Zoom'], ['LMB', 'Pulse Laser'], ['SPACE', 'Hop / Suit Jets'], ['E', 'Mine Crystals'], ['V', '1st / 3rd View'], ['F', 'Enter Tank'], ['T', 'Threat Vision']];
-  if (S.showHints) {
+    ? [['WASD', 'Thrust / Strafe'], ['MOUSE', 'Steer & Aim'], ['LMB', 'Twin Cannons'], ['SPACE', 'Jump Jets'], ['M', 'Area Map'], ['V', '1st / 3rd View'], ['F', 'Bail Out (EVA)'], ['T', 'Threat Vision']]
+    : [['WASD', 'Move · Shift Run'], ['RMB', 'IR Visor Zoom'], ['LMB', 'Pulse Laser'], ['SPACE', 'Hop / Suit Jets'], ['E', 'Mine Crystals'], ['M', 'Area Map'], ['V', '1st / 3rd View'], ['F', 'Enter Tank']];
+  if (S.controlsAlpha > 0.01) {
+    g.save();
+    g.globalAlpha = S.controlsAlpha;
     const kh = 24 * u + binds.length * 20 * u;
     panel(g, kx, ky, kw, kh, C1D);
     txt(g, 'CONTROLS  [H]', kx + 12 * u, ky + 18 * u, 12 * u, C1M, 'left', 700);
@@ -156,6 +196,7 @@ export function drawHUD(g, S) {
       txt(g, k, kx + 12 * u, y, 13 * u, C2, 'left', 700);
       txt(g, v, kx + kw - 10 * u, y, 13 * u, 'rgba(220,242,255,0.82)', 'right', 500);
     });
+    g.restore();
   }
 
   // ---- RIGHT BOTTOM: Compact Radar + Weapon & Lumenite
@@ -168,7 +209,7 @@ export function drawHUD(g, S) {
     bar(g, rx + 14 * u, ry + 56 * u, rw - 28 * u, 6 * u, 1 - S.reload, S.reload > 0 ? C2 : C1);
   } else {
     txt(g, 'PULSE LASER CARBINE', rx + 14 * u, ry + 22 * u, 14 * u, C1, 'left', 700);
-    txt(g, S.ads ? 'RED DOT ZOOM' : (S.mining ? 'MINING BEAM' : 'READY'), rx + 14 * u, ry + 45 * u, 13 * u, S.ads ? CR : C2);
+    txt(g, S.ads ? 'IR VISOR ZOOM' : (S.mining ? 'MINING BEAM' : 'READY'), rx + 14 * u, ry + 45 * u, 13 * u, S.ads ? CR : C2);
     bar(g, rx + 14 * u, ry + 55 * u, rw - 28 * u, 6 * u, S.laserEnergy, S.laserEnergy < 0.25 ? CR : C1);
   }
   txt(g, 'LUMENITE', rx + 14 * u, ry + 82 * u, 13 * u, C1M);
@@ -183,12 +224,17 @@ export function drawHUD(g, S) {
   }
 
   // ---- Contextual Prompt & Status Toasts (bottom-center, non-intrusive)
-  if (S.prompt) {
+  if (S.prompt && !S.areaMap) {
     txt(g, S.prompt, cx, h - 108 * u, 18 * u, C2, 'center', 700);
   }
   S.msgs.forEach((m, i) => {
     txt(g, m.text, cx, h - 70 * u + i * 22 * u, 16 * u, m.color || C1, 'center', 600);
   });
+
+  // ---- Full Tactical Area Map Overlay ([M])
+  if (S.areaMap) {
+    drawAreaMap(g, w, h, u, S);
+  }
 
   // ---- Click to start overlay (only before pointer lock)
   if (!S.locked) {
@@ -500,4 +546,132 @@ function drawRadar3D(g, rcx, rcy, rx, ry, u, S) {
 
   g.restore();
 }
+
+/**
+ * Interactive Tactical Area Map ([M]):
+ * Shaded topographical map of the entire 3.6km x 3.6km sector.
+ * Left-click anywhere to place a Target Waypoint; right-click to clear; [M] or click outside to close.
+ */
+function drawAreaMap(g, w, h, u, S) {
+  const m = S.areaMap;
+  const { x, y, s } = m.box;
+  const toScreen = (wx, wz) => [
+    x + ((wx + m.half) / m.world) * s,
+    y + ((wz + m.half) / m.world) * s,
+  ];
+
+  g.save();
+  // Dark tactical backdrop
+  g.fillStyle = 'rgba(2, 6, 12, 0.78)';
+  g.fillRect(0, 0, w, h);
+
+  // Outer tactical frame
+  const pad = 16 * u;
+  g.fillStyle = 'rgba(4, 12, 18, 0.92)';
+  g.fillRect(x - pad, y - 46 * u, s + pad * 2, s + 98 * u);
+  g.strokeStyle = 'rgba(110, 230, 255, 0.42)';
+  g.lineWidth = 1.5 * u;
+  g.strokeRect(x - pad + 0.5, y - 46 * u + 0.5, s + pad * 2, s + 98 * u);
+
+  // Header
+  txt(g, 'SECTOR TACTICAL MAP  —  VESTA PRIME (3.6 KM)', x, y - 20 * u, 18 * u, '#dff8ff', 'left', 700);
+  txt(g, '[M] / [ESC]  CLOSE', x + s, y - 20 * u, 13 * u, C2, 'right', 700);
+
+  // Pre-rendered shaded topographical map
+  g.drawImage(m.canvas, x, y, s, s);
+  g.strokeStyle = 'rgba(110, 230, 255, 0.5)';
+  g.strokeRect(x + 0.5, y + 0.5, s, s);
+
+  // Cardinal indicators around map edges
+  txt(g, 'N', x + s / 2, y + 16 * u, 14 * u, C2, 'center', 700);
+  txt(g, 'S', x + s / 2, y + s - 8 * u, 14 * u, C1M, 'center', 700);
+  txt(g, 'W', x + 12 * u, y + s / 2 + 5 * u, 14 * u, C1M, 'center', 700);
+  txt(g, 'E', x + s - 12 * u, y + s / 2 + 5 * u, 14 * u, C1M, 'center', 700);
+
+  // Ark Ashfall wreck
+  {
+    const [ax, ay] = toScreen(m.ark.x, m.ark.z);
+    g.fillStyle = '#dce6ef';
+    g.fillRect(ax - 6 * u, ay - 3 * u, 12 * u, 6 * u);
+    txt(g, 'ARK ASHFALL', ax, ay - 8 * u, 11 * u, '#dce6ef', 'center', 700);
+  }
+
+  // Lumenite deposits
+  for (const d of m.deposits) {
+    if (d.amount <= 0) continue;
+    const [dx, dy] = toScreen(d.x, d.z);
+    g.save();
+    g.translate(dx, dy); g.rotate(Math.PI / 4);
+    g.fillStyle = '#55f5ff';
+    g.fillRect(-3.5 * u, -3.5 * u, 7 * u, 7 * u);
+    g.restore();
+  }
+
+  // Destructible targets & Recon Drones
+  for (const t of m.targets) {
+    if (!t.alive) continue;
+    const [tx, ty] = toScreen(t.pos.x, t.pos.z);
+    if (t.kind === 'drone') {
+      g.fillStyle = CR;
+      g.beginPath(); g.arc(tx, ty, 4 * u, 0, Math.PI * 2); g.fill();
+    } else {
+      g.fillStyle = '#3dff70';
+      g.fillRect(tx - 3.5 * u, ty - 3.5 * u, 7 * u, 7 * u);
+    }
+  }
+
+  // Tank position when on foot
+  if (S.mode === 'foot') {
+    const [tx, ty] = toScreen(m.tank.x, m.tank.z);
+    g.fillStyle = C2;
+    g.fillRect(tx - 5 * u, ty - 5 * u, 10 * u, 10 * u);
+    txt(g, 'WARDEN', tx, ty + 16 * u, 11 * u, C2, 'center', 700);
+  }
+
+  // Mission objective marker
+  if (m.objPos) {
+    const [ox, oy] = toScreen(m.objPos.x, m.objPos.z);
+    g.strokeStyle = C1; g.lineWidth = 2 * u;
+    g.save(); g.translate(ox, oy); g.rotate(Math.PI / 4);
+    g.strokeRect(-7 * u, -7 * u, 14 * u, 14 * u);
+    g.restore();
+  }
+
+  // Custom user Target Waypoint + dashed route line from player
+  const [px, py] = toScreen(m.player.x, m.player.z);
+  if (m.customTarget) {
+    const [cx2, cy2] = toScreen(m.customTarget.x, m.customTarget.z);
+    g.save();
+    g.strokeStyle = 'rgba(255, 102, 232, 0.72)';
+    g.setLineDash([6 * u, 5 * u]);
+    g.lineWidth = 1.6 * u;
+    g.beginPath(); g.moveTo(px, py); g.lineTo(cx2, cy2); g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = '#ff66e8'; g.lineWidth = 2.2 * u;
+    g.translate(cx2, cy2); g.rotate(Math.PI / 4);
+    g.strokeRect(-8 * u, -8 * u, 16 * u, 16 * u);
+    g.fillStyle = '#ff66e8'; g.fillRect(-3 * u, -3 * u, 6 * u, 6 * u);
+    g.restore();
+    txt(g, 'TARGET', cx2, cy2 - 14 * u, 12 * u, '#ff88ee', 'center', 700);
+  }
+
+  // Player arrow & view cone
+  const fx = Math.sin(m.player.yaw), fz = Math.cos(m.player.yaw);
+  const ang = Math.atan2(fz, fx);
+  g.save();
+  g.translate(px, py);
+  g.rotate(ang);
+  g.fillStyle = 'rgba(255,255,255,0.14)';
+  g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 38 * u, -0.52, 0.52); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.moveTo(9 * u, 0); g.lineTo(-6 * u, -5.5 * u); g.lineTo(-3 * u, 0); g.lineTo(-6 * u, 5.5 * u); g.closePath(); g.fill();
+  g.restore();
+
+  // Footer instructions & legend (two clean centered rows)
+  txt(g, 'LEFT-CLICK MAP: SET TARGET WAYPOINT   ·   RIGHT-CLICK: CLEAR WAYPOINT', x + s / 2, y + s + 20 * u, 13 * u, C2, 'center', 700);
+  txt(g, 'CYAN: LUMENITE  ·  RED: DRONES  ·  GREEN: PYLONS  ·  MAGENTA: TARGET', x + s / 2, y + s + 38 * u, 11.5 * u, C1M, 'center', 600);
+
+  g.restore();
+}
+
 

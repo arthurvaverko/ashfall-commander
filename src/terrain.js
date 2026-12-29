@@ -121,9 +121,31 @@ export function buildTerrain(detailTex) {
   }
 
   const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true, map: detailTex, bumpMap: detailTex, bumpScale: 2.2,
-    roughness: 0.96, metalness: 0.0,
+    vertexColors: true, map: detailTex, bumpMap: detailTex, bumpScale: 2.8,
+    roughness: 0.92, metalness: 0.04,
   });
+  // Multi-scale rotated anti-tiling shader: eliminates visible texture repetition at all distances
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec2 uv0 = vMapUv;
+        mat2 rot1 = mat2(0.7986, -0.6018, 0.6018, 0.7986); // 37 deg
+        mat2 rot2 = mat2(-0.3907, -0.9205, 0.9205, -0.3907); // 113 deg
+        vec2 uv1 = rot1 * (uv0 * 0.31) + vec2(1.73, 4.19);
+        vec2 uv2 = rot2 * (uv0 * 0.085) + vec2(8.41, 2.37);
+        vec4 t0 = texture2D(map, uv0);
+        vec4 t1 = texture2D(map, uv1);
+        vec4 t2 = texture2D(map, uv2);
+        // Smooth spatial blend weight breaks any periodic pattern
+        float w = 0.5 + 0.5 * sin(uv0.x * 0.19 + sin(uv0.y * 0.13) * 1.7);
+        vec4 sampledDiffuseColor = mix(mix(t0, t1, 0.48 + 0.18 * w), t2, 0.36);
+        // Subtle contrast lift for crisp rocky regolith grain
+        sampledDiffuseColor.rgb = (sampledDiffuseColor.rgb - 0.5) * 1.18 + 0.52;
+        diffuseColor *= sampledDiffuseColor;
+      #endif`
+    );
+  };
 
   const group = new THREE.Group();
   const cs = CHUNK, cv = cs + 1;
@@ -182,3 +204,46 @@ export function findDeposits(count = 14) {
   }
   return out.map((o) => ({ ...o, y: heightAt(o.x, o.z), amount: 140, max: 140 }));
 }
+
+/** Pre-renders a shaded topographical contour map of the entire 3.6km x 3.6km planet for the M Area Map. */
+export function buildAreaMapCanvas(size = 512) {
+  bakeTerrain();
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, size);
+  const d = img.data;
+  const n = new THREE.Vector3();
+  const sunX = 0.65, sunY = 0.55, sunZ = -0.52;
+
+  for (let py = 0; py < size; py++) {
+    // Map North (-Z) at top (py=0), South (+Z) at bottom (py=size-1)
+    const wz = -HALF + (py / (size - 1)) * WORLD;
+    for (let px = 0; px < size; px++) {
+      const wx = -HALF + (px / (size - 1)) * WORLD;
+      const h = heightAt(wx, wz);
+      normalAt(wx, wz, n, 7);
+      const shade = clamp(n.x * sunX + n.y * sunY + n.z * sunZ, 0.12, 1.0);
+      const hn = clamp((h + 40) / 210, 0, 1);
+      // Topographical contour lines every 16m
+      const contour = Math.abs(((h % 16) + 16) % 16 - 8) < 0.55 ? 0.16 : 0;
+      const k = (py * size + px) * 4;
+      d[k] = clamp((14 + hn * 38) * shade + contour * 45, 0, 255) | 0;
+      d[k + 1] = clamp((36 + hn * 96) * shade + contour * 120, 0, 255) | 0;
+      d[k + 2] = clamp((48 + hn * 105) * shade + contour * 135, 0, 255) | 0;
+      d[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+
+  // Subtle tactical grid overlay
+  g.strokeStyle = 'rgba(110, 230, 255, 0.11)';
+  g.lineWidth = 1;
+  const step = size / 8;
+  for (let i = 1; i < 8; i++) {
+    g.beginPath(); g.moveTo(i * step, 0); g.lineTo(i * step, size); g.stroke();
+    g.beginPath(); g.moveTo(0, i * step); g.lineTo(size, i * step); g.stroke();
+  }
+  return c;
+}
+

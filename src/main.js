@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { SUN_AZ, SUN_EL, START_YAW } from './world.js';
-import { buildTerrain, heightAt, normalAt, findDeposits, bakeTerrain, HALF } from './terrain.js';
+import { buildTerrain, heightAt, normalAt, findDeposits, bakeTerrain, buildAreaMapCanvas, HALF, WORLD } from './terrain.js';
 import { buildDeposit, buildRocks, buildSky, makeDetailTexture, makeRadialTexture, lumeniteMat } from './models.js';
 import { buildTank } from './tankMesh.js';
 import { buildSuit, buildViewmodel } from './suitMesh.js';
@@ -40,7 +40,8 @@ renderer.toneMappingExposure = 0.92;
 document.getElementById('app').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x000000);
+scene.background = new THREE.Color(0x020408);
+scene.fog = new THREE.FogExp2(0x0b1320, 0.00052);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.15, 30000);
 scene.add(camera);
 
@@ -75,6 +76,7 @@ scene.add(sky.group);
 
 const detailTex = makeDetailTexture();
 bakeTerrain();
+const areaMapCanvas = buildAreaMapCanvas(512);
 const terrain = buildTerrain(detailTex);
 scene.add(terrain);
 scene.add(buildRocks(5200));
@@ -140,7 +142,7 @@ beam.visible = false; scene.add(beam);
 const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.6, 1.35);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.56, 0.72, 1.08);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -182,9 +184,50 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+function mapBox() {
+  const s = Math.min(innerWidth * 0.72, innerHeight * 0.74, 680);
+  return { x: (innerWidth - s) / 2, y: (innerHeight - s) / 2 + 12, s };
+}
+
+function toggleMap(force) {
+  const next = force !== undefined ? force : !game.mapOpen;
+  if (next === game.mapOpen) return;
+  game.mapOpen = next;
+  mouseDown = false; rightDown = false;
+  sound.click();
+  if (game.mapOpen) {
+    document.exitPointerLock?.();
+  } else if (!NOLOCK) {
+    renderer.domElement.requestPointerLock?.();
+  }
+}
+
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; });
 addEventListener('mousedown', (e) => {
+  if (game.mapOpen) {
+    const { x, y, s } = mapBox();
+    if (e.clientX >= x && e.clientX <= x + s && e.clientY >= y && e.clientY <= y + s) {
+      if (e.button === 2) {
+        game.customTarget = null;
+        sound.click();
+        toast('TARGET WAYPOINT CLEARED', '#8fe9ff', 2200);
+      } else if (e.button === 0) {
+        const u = (e.clientX - x) / s;
+        const v = (e.clientY - y) / s;
+        const wx = -HALF + u * WORLD;
+        const wz = -HALF + v * WORLD;
+        game.customTarget = new V3(wx, heightAt(wx, wz) + 4, wz);
+        game.objFlash = 1.4;
+        game.objTimer = 9.0;
+        sound.hitConfirm();
+        toast(`TARGET WAYPOINT SET  (${Math.round(wx)}, ${Math.round(wz)})`, '#ff66e8', 3000);
+      }
+    } else if (e.button === 0) {
+      toggleMap(false);
+    }
+    return;
+  }
   if (!locked && !NOLOCK) { renderer.domElement.requestPointerLock?.(); sound.init(); return; }
   sound.init();
   if (e.button === 0) mouseDown = true;
@@ -195,6 +238,7 @@ addEventListener('mouseup', (e) => {
   if (e.button === 2) rightDown = false;
 });
 addEventListener('mousemove', (e) => {
+  if (game.mapOpen) return;
   if (!locked && !NOLOCK) return;
   const sens = (game.mode === 'foot' && rightDown) ? 0.0011 : 0.0021;
   aimYaw -= e.movementX * sens;
@@ -202,11 +246,17 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (e.code === 'KeyM') { toggleMap(); return; }
+  if (e.code === 'Escape' && game.mapOpen) { toggleMap(false); return; }
+  if (game.mapOpen) return;
   keys.add(e.code);
   if (e.code === 'KeyF') toggleVehicle();
   if (e.code === 'KeyV') { game.thirdPerson = !game.thirdPerson; sound.click(); }
   if (e.code === 'KeyT') { game.threatVision = !game.threatVision; sound.click(); toast(game.threatVision ? 'THREAT VISION ONLINE' : 'THREAT VISION STANDBY', '#6ff0ff', 1800); }
-  if (e.code === 'KeyH') showHints = !showHints;
+  if (e.code === 'KeyH') {
+    game.controlsTimer = game.controlsTimer > 0.5 ? 0 : 10.0;
+    if (game.controlsTimer > 0) game.objTimer = Math.max(game.objTimer, 8.5);
+  }
   if (e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -217,6 +267,12 @@ const game = {
   mode: 'tank',
   thirdPerson: false,
   threatVision: false,
+  mapOpen: false,
+  customTarget: null,
+  controlsTimer: 9.5,
+  objTimer: 9.0,
+  objFlash: 1.4,
+  lastObjKey: '',
   adsBlend: 0,
   lumen: 0,
   msgs: [],
@@ -268,11 +324,13 @@ function bailOut() {
   P.vel.set(T.vel.x * 0.35, 2.4, T.vel.z * 0.35); P.grounded = false;
   P.yaw = aimYaw;
   P.o2 = Math.max(P.o2, 0.99); P.jet = 1;
+  game.controlsTimer = 8.0;
   sound.click();
   toast('EVA DEPLOYED — BATTLE SUIT ONLINE · O₂ FINITE', '#ffb347', 3500);
 }
 function enterTank() {
   game.mode = 'tank'; P.mining = false; beam.visible = false; rightDown = false;
+  game.controlsTimer = 6.0;
   sound.click();
   toast('WARDEN SEALED — O₂ RECYCLER ACTIVE', '#8fe9ff', 3000);
 }
@@ -352,15 +410,20 @@ function stepTank(dt, c) {
   T.bankRoll = lerp(T.bankRoll, -c.strafe * 0.16, Math.min(1, 7 * dt));
   T.bankPitch = lerp(T.bankPitch, c.throttle * 0.06, Math.min(1, 6 * dt));
 
-  // ballistic dust arcs
-  const rate = (f > 0.4 ? T.speed * 4.5 : 0) + (T.jetting ? 130 : 0);
+  // realistic billowing regolith dust plumes from hover pads & jump jets
+  const rate = (f > 0.35 ? 10 + T.speed * 6.5 : 0) + (T.jetting ? 110 : 0);
   T.dustAcc += rate * dt;
   while (T.dustAcc >= 1) {
     T.dustAcc -= 1;
-    const a = Math.random() * 6.283, r = 1 + Math.random() * 2.2;
+    const a = Math.random() * 6.283, r = 1.6 + Math.random() * 2.4;
     const x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r;
-    const sp = 2 + Math.random() * (T.jetting ? 12 : 6);
-    dust.emit(x, heightAt(x, z) + 0.1, z, Math.cos(a) * sp + vel.x * 0.4, 2.0 + Math.random() * 5.0, Math.sin(a) * sp + vel.z * 0.4, 2.2 + Math.random() * 2.2, 0.5 + Math.random() * 0.85, 0.42, 0.46, 0.53, 0.5);
+    const sp = 2.5 + Math.random() * (T.jetting ? 12 : 5.5);
+    dust.emit(
+      x, heightAt(x, z) + 0.2, z,
+      Math.cos(a) * sp + vel.x * 0.35, 0.8 + Math.random() * (T.jetting ? 4.5 : 1.8), Math.sin(a) * sp + vel.z * 0.35,
+      2.2 + Math.random() * 2.4, 1.4 + Math.random() * 1.8,
+      0.56, 0.60, 0.68, 0.34
+    );
   }
 }
 
@@ -805,6 +868,7 @@ function hudState() {
   for (const t of scenario.targets) if (t.alive) blips.push({ ...rel(t.pos.x, t.pos.z, t.pos.y), color: t.kind === 'drone' ? '#ff4438' : '#3dff70', size: 4.8, shape: t.kind === 'drone' ? 'circle' : 'square' });
   blips.push({ ...rel(ark.group.position.x, ark.group.position.z, ark.group.position.y), color: '#d8e4ec', size: 5.5, shape: 'square' });
   if (!tank_) blips.push({ ...rel(T.pos.x, T.pos.z, T.pos.y), color: '#ffb347', size: 5.5, shape: 'diamond' });
+  if (game.customTarget) blips.push({ ...rel(game.customTarget.x, game.customTarget.z, game.customTarget.y), color: '#ff66e8', size: 6.2, shape: 'diamond' });
 
   // Project live enemy/destructible targets for tactical HUD brackets
   const hudTargets = [];
@@ -814,14 +878,30 @@ function hudState() {
     if (screen) hudTargets.push({ kind: t.kind, label: t.label, hp: t.hp, maxHp: t.maxHp, dist: ref.distanceTo(t.pos), screen });
   }
 
-  // Objective & 3D waypoint projection
+  // Objective & 3D waypoint projection (detects new objective to trigger flash + auto-fade!)
   const objRaw = scenario.getObjective(deposits, ref);
   let obj = null;
   if (objRaw) {
+    const keyStr = `${objRaw.step}:${objRaw.title}`;
+    if (keyStr !== game.lastObjKey) {
+      game.lastObjKey = keyStr;
+      game.objFlash = 1.4;
+      game.objTimer = 9.0;
+    }
     obj = {
       ...objRaw,
       dist: objRaw.pos ? ref.distanceTo(objRaw.pos) : 0,
       screen: objRaw.pos ? project(objRaw.pos) : null,
+    };
+  }
+
+  // Custom target waypoint set via M Area Map
+  let customMarker = null;
+  if (game.customTarget) {
+    customMarker = {
+      pos: game.customTarget,
+      dist: ref.distanceTo(game.customTarget),
+      screen: project(game.customTarget),
     };
   }
 
@@ -833,6 +913,9 @@ function hudState() {
   }
 
   const agl = (tank_ ? T.pos.y : P.pos.y) - cy;
+  const controlsAlpha = clamp(game.controlsTimer / 1.8, 0, 1);
+  const objAlpha = clamp(game.objTimer / 1.8, 0, 1);
+
   return {
     w, h, mode: game.mode, thirdPerson: game.thirdPerson, threatVision: game.threatVision,
     ads: game.mode === 'foot' && game.adsBlend > 0.45,
@@ -842,10 +925,25 @@ function hudState() {
     lumen: game.lumen, blips, radarRange: 420,
     radar3d: { cx: ref.x, cz: ref.z, cy, yaw: aimYaw, heightAt },
     prompt, msgs: game.msgs, mining: P.mining,
-    fade: game.fade, locked: locked || NOLOCK, showHints,
+    fade: game.fade, locked: locked || NOLOCK || game.mapOpen,
+    controlsAlpha, objAlpha, objFlash: game.objFlash,
     traj: tank_ ? trajectory() : null,
     targets: hudTargets,
     obj,
+    customMarker,
+    areaMap: game.mapOpen ? {
+      canvas: areaMapCanvas,
+      box: mapBox(),
+      world: WORLD,
+      half: HALF,
+      player: { x: ref.x, z: ref.z, yaw: aimYaw },
+      tank: { x: T.pos.x, z: T.pos.z },
+      ark: { x: ark.group.position.x, z: ark.group.position.z },
+      deposits,
+      targets: scenario.targets,
+      objPos: objRaw?.pos || null,
+      customTarget: game.customTarget,
+    } : null,
   };
 }
 
@@ -858,12 +956,23 @@ function frame(now) {
   if (lastNow === null) lastNow = now;
   let dt = clamp((now - lastNow) / 1000, 0, 0.05);
   lastNow = now;
-  const active = locked || NOLOCK;
+  const active = (locked || NOLOCK) && !game.mapOpen;
   if (!active) dt = 0;
   time += dt;
 
   if (dt > 0) {
     game.hitMarker = Math.max(0, game.hitMarker - dt);
+    game.controlsTimer = Math.max(0, game.controlsTimer - dt);
+    game.objTimer = Math.max(0, game.objTimer - dt);
+    game.objFlash = Math.max(0, game.objFlash - dt);
+
+    // Clear custom waypoint automatically on arrival
+    const refPos = game.mode === 'tank' ? T.pos : P.pos;
+    if (game.customTarget && Math.hypot(refPos.x - game.customTarget.x, refPos.z - game.customTarget.z) < 22) {
+      game.customTarget = null;
+      sound.hitConfirm();
+      toast('TARGET WAYPOINT REACHED', '#ff66e8', 3000);
+    }
 
     const tankCtl = game.mode === 'tank'
       ? { active: true, throttle: key('KeyW') - key('KeyS'), strafe: key('KeyA') - key('KeyD'), jet: keys.has('Space') }
@@ -958,5 +1067,5 @@ window.__ashfall = {
   T, P, game, deposits, scenario, tank, suit, camera, renderer, scene,
   setAim: (y, p) => { aimYaw = y; aimPitch = p; },
   setRightDown: (v) => { rightDown = v; },
-  bailOut, enterTank, fireShell, fireLaser, keys,
+  bailOut, enterTank, fireShell, fireLaser, toggleMap, keys,
 };
