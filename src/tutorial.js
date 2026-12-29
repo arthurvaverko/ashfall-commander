@@ -213,7 +213,7 @@ export function buildScenario(scene) {
       const d = debris[i];
       d.life -= dt;
       if (d.life <= 0) { scene.remove(d.mesh); debris.splice(i, 1); continue; }
-      d.vel.y -= 1.62 * dt;
+      d.vel.y -= 3.72 * dt;
       d.mesh.position.addScaledVector(d.vel, dt);
       d.mesh.rotation.x += d.rot.x * dt;
       d.mesh.rotation.y += d.rot.y * dt;

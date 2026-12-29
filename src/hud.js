@@ -174,27 +174,13 @@ export function drawHUD(g, S) {
   txt(g, 'LUMENITE', rx + 14 * u, ry + 82 * u, 13 * u, C1M);
   txt(g, `${Math.floor(S.lumen)} u`, rx + rw - 14 * u, ry + 83 * u, 20 * u, '#7ff0ff', 'right', 700);
 
-  // Compact circular radar above weapon panel
-  const rr = 66 * u, rcx = w - 28 * u - rr, rcy = ry - 18 * u - rr;
-  g.fillStyle = 'rgba(4,12,18,0.58)';
-  g.beginPath(); g.arc(rcx, rcy, rr, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = C1D; g.lineWidth = 1.2 * u;
-  g.beginPath(); g.arc(rcx, rcy, rr, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.arc(rcx, rcy, rr * 0.5, 0, Math.PI * 2); g.stroke();
-  for (const b of S.blips) {
-    const d = Math.hypot(b.f, b.l) / S.radarRange;
-    let bx = (-b.l / S.radarRange) * rr;
-    let by = (-b.f / S.radarRange) * rr;
-    let edge = false;
-    if (d > 1) { bx /= d; by /= d; edge = true; }
-    g.fillStyle = b.color;
-    g.globalAlpha = edge ? 0.5 : 1;
-    const sz = (b.size || 3.5) * u;
-    g.fillRect(rcx + bx - sz / 2, rcy + by - sz / 2, sz, sz);
-    g.globalAlpha = 1;
+  // Battlezone-style 3D Terrain Sim-Grid Radar above weapon panel
+  if (S.radar3d) {
+    const radRx = 128 * u, radRy = 68 * u;
+    const rcx = w - 28 * u - radRx - 8 * u;
+    const rcy = ry - 20 * u - radRy;
+    drawRadar3D(g, rcx, rcy, radRx, radRy, u, S);
   }
-  g.fillStyle = '#ffffff';
-  g.beginPath(); g.moveTo(rcx, rcy - 6 * u); g.lineTo(rcx - 4 * u, rcy + 5 * u); g.lineTo(rcx + 4 * u, rcy + 5 * u); g.fill();
 
   // ---- Contextual Prompt & Status Toasts (bottom-center, non-intrusive)
   if (S.prompt) {
@@ -345,3 +331,158 @@ function drawFrame(g, w, h, S) {
   }
   g.restore();
 }
+
+// Preallocated buffers for 3D terrain sim-grid radar (zero per-frame allocations)
+const RAD_N = 20;
+const RAD_V = RAD_N + 1;
+const radSX = new Float32Array(RAD_V * RAD_V);
+const radSY = new Float32Array(RAD_V * RAD_V);
+const radDH = new Float32Array(RAD_V * RAD_V);
+const radIn = new Uint8Array(RAD_V * RAD_V);
+
+/**
+ * Battlezone-style 3D Terrain Sim-Grid Radar:
+ * Tilted dark elliptical dish, live 3D wireframe terrain heightfield rotated to heading,
+ * white FOV cone rays, orbiting N/E/S/W badges, and 3D-elevated unit/target/crystal blips.
+ */
+function drawRadar3D(g, rcx, rcy, rx, ry, u, S) {
+  const { cx, cz, cy, yaw, heightAt } = S.radar3d;
+  const range = S.radarRange;
+  const elevK = 0.56 * u;
+  const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+
+  g.save();
+
+  // 1. Dark tilted elliptical radar base dish
+  g.fillStyle = 'rgba(2, 9, 7, 0.86)';
+  g.beginPath();
+  g.ellipse(rcx, rcy, rx * 1.03, ry * 1.04, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = 'rgba(40, 210, 105, 0.35)';
+  g.lineWidth = 1.4 * u;
+  g.stroke();
+
+  // 2. Sample & project live 21x21 terrain heightfield in heading-up space
+  for (let iz = 0; iz <= RAD_N; iz++) {
+    const nz = (iz / RAD_N) * 2 - 1;       // -1 (back) .. +1 (forward)
+    const fDist = nz * range;
+    for (let ix = 0; ix <= RAD_N; ix++) {
+      const nx = (ix / RAD_N) * 2 - 1;     // -1 (left) .. +1 (right)
+      const k = iz * RAD_V + ix;
+      const r2 = nx * nx + nz * nz;
+      if (r2 > 1.04) { radIn[k] = 0; continue; }
+      radIn[k] = 1;
+      const rDist = nx * range;            // right = -left = (-cosY, sinY)
+      const wx = cx + fDist * sinY - rDist * cosY;
+      const wz = cz + fDist * cosY + rDist * sinY;
+      const dh = Math.max(-35, Math.min(85, heightAt(wx, wz) - cy));
+      radDH[k] = dh;
+      // Subtle perspective foreshortening (back of dish slightly narrower than front)
+      const persp = 1 - nz * 0.14;
+      radSX[k] = rcx + nx * rx * persp;
+      radSY[k] = rcy - nz * ry * persp - dh * elevK;
+    }
+  }
+
+  // 3. Draw Battlezone phosphor-green 3D wireframe terrain grid
+  g.lineWidth = 0.9 * u;
+  for (let iz = 0; iz <= RAD_N; iz++) {
+    for (let ix = 0; ix <= RAD_N; ix++) {
+      const k = iz * RAD_V + ix;
+      if (!radIn[k]) continue;
+      // Brightness scales subtly with terrain elevation (ridges glow brighter)
+      const hNorm = Math.max(0, Math.min(1, (radDH[k] + 15) / 65));
+      const alpha = 0.28 + hNorm * 0.48;
+      g.strokeStyle = `rgba(34, ${Math.round(180 + hNorm * 75)}, ${Math.round(80 + hNorm * 55)}, ${alpha.toFixed(2)})`;
+      if (ix < RAD_N && radIn[k + 1]) {
+        g.beginPath();
+        g.moveTo(radSX[k], radSY[k]);
+        g.lineTo(radSX[k + 1], radSY[k + 1]);
+        g.stroke();
+      }
+      if (iz < RAD_N && radIn[k + RAD_V]) {
+        g.beginPath();
+        g.moveTo(radSX[k], radSY[k]);
+        g.lineTo(radSX[k + RAD_V], radSY[k + RAD_V]);
+        g.stroke();
+      }
+    }
+  }
+
+  // 4. White FOV view-cone rays from center player dot
+  const fovHalf = 0.64; // ~37 deg half-angle
+  g.strokeStyle = 'rgba(235, 250, 245, 0.72)';
+  g.lineWidth = 1.2 * u;
+  for (const s of [-1, 1]) {
+    const nx = Math.sin(s * fovHalf);
+    const nz = Math.cos(fovHalf);
+    const persp = 1 - nz * 0.14;
+    g.beginPath();
+    g.moveTo(rcx, rcy);
+    g.lineTo(rcx + nx * rx * persp, rcy - nz * ry * persp);
+    g.stroke();
+  }
+
+  // 5. 3D-elevated blips on the sim-grid (with vertical altitude stems for airborne units)
+  for (const b of S.blips) {
+    let nx = -b.l / range; // right is -left
+    let nz = b.f / range;  // forward is +f
+    const d = Math.hypot(nx, nz);
+    let edge = false;
+    if (d > 1) { nx /= d; nz /= d; edge = true; }
+    const persp = 1 - nz * 0.14;
+    const sx = rcx + nx * rx * persp;
+    const dhY = edge ? 0 : Math.max(-35, Math.min(85, b.y || 0));
+    const dhG = edge ? 0 : Math.max(-35, Math.min(85, b.gy || 0));
+    const sy = rcy - nz * ry * persp - dhY * elevK;
+    const syG = rcy - nz * ry * persp - dhG * elevK;
+
+    // Vertical drop-stalk for hovering drones
+    if (!edge && Math.abs(dhY - dhG) > 2.5) {
+      g.strokeStyle = 'rgba(255,255,255,0.45)';
+      g.lineWidth = 1 * u;
+      g.beginPath(); g.moveTo(sx, syG); g.lineTo(sx, sy); g.stroke();
+    }
+
+    g.fillStyle = b.color;
+    g.globalAlpha = edge ? 0.55 : 1;
+    const sz = (b.size || 4.5) * u;
+    if (b.shape === 'circle') {
+      g.beginPath(); g.arc(sx, sy, sz * 0.65, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 0.8 * u; g.stroke();
+    } else if (b.shape === 'diamond') {
+      g.save(); g.translate(sx, sy); g.rotate(Math.PI / 4);
+      g.fillRect(-sz * 0.55, -sz * 0.55, sz * 1.1, sz * 1.1);
+      g.restore();
+    } else {
+      g.fillRect(sx - sz * 0.55, sy - sz * 0.55, sz * 1.1, sz * 1.1);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // Center bright white player dot
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.arc(rcx, rcy, 3.6 * u, 0, Math.PI * 2); g.fill();
+
+  // 6. Orbiting Cardinal N / E / S / W badges on the tilted dish rim
+  // World North = (0, -1), East = (1, 0), South = (0, 1), West = (-1, 0)
+  const cards = [
+    ['N', 0, -1],
+    ['E', 1, 0],
+    ['S', 0, 1],
+    ['W', -1, 0],
+  ];
+  for (const [label, dx, dz] of cards) {
+    const f = dx * sinY + dz * cosY;
+    const l = dx * cosY - dz * sinY;
+    const nx = -l, nz = f;
+    const bx = rcx + nx * rx * 1.04;
+    const by = rcy - nz * ry * 1.04;
+    g.fillStyle = '#eef6f2';
+    g.beginPath(); g.arc(bx, by, 9 * u, 0, Math.PI * 2); g.fill();
+    txt(g, label, bx, by + 4.5 * u, 12 * u, '#07140f', 'center', 800);
+  }
+
+  g.restore();
+}
+

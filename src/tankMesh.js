@@ -295,8 +295,8 @@ export function buildTank() {
     root, body, canopyGroup,
     cannonL, cannonR,
     flames, boostFlames, glows, turbines, underLight,
-    // Positioned so the sculpted tank nose fills ~1/10 of the bottom viewport
-    // and both heavy twin rail cannons frame the left and right edges!
-    camOffset: new THREE.Vector3(0, 3.12, 1.55),
+    // Positioned so the sculpted tank nose takes ~8-9% of the bottom viewport (< half of before)
+    // with the twin rail cannons framing the bottom-left and bottom-right edges cleanly.
+    camOffset: new THREE.Vector3(0, 3.38, 1.90),
   };
 }

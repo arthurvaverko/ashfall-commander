@@ -18,9 +18,9 @@ import { Sound } from './audio.js';
 import { clamp, lerp } from './noise.js';
 
 /* ================================================================ constants */
-const GRAV = 1.62;               // lunar gravity, m/s^2
+const GRAV = 3.72;               // low-g world (Mars-like), m/s^2
 const HOVER = 3.2;               // tank hover height, m
-const MUZZLE_SPEED = 94;         // m/s
+const MUZZLE_SPEED = 108;        // m/s
 const RELOAD = 0.72;             // s (alternating twin rail cannons)
 const O2_SECONDS = 360;          // 6 minutes of suit air
 const NOLOCK = new URLSearchParams(location.search).has('nolock');
@@ -104,8 +104,8 @@ viewmodel.root.visible = false;
 camera.add(viewmodel.root);
 
 // --- FX & Projectiles
-const dust = new Particles(scene, 7000, { additive: false });
-const sparks = new Particles(scene, 3500, { additive: true });
+const dust = new Particles(scene, 7000, { additive: false, gravity: GRAV });
+const sparks = new Particles(scene, 3500, { additive: true, gravity: GRAV });
 const flashLight = new THREE.PointLight(0xffc890, 0, 260, 1.4); scene.add(flashLight);
 const flashTex = makeRadialTexture([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,210,150,0.8)'], [0.6, 'rgba(255,120,40,0.18)'], [1, 'rgba(0,0,0,0)']], 128);
 const flashes = [];
@@ -318,7 +318,7 @@ function stepTank(dt, c) {
   T.jetting = false;
   if (c.jet && T.jet > 0.01) {
     _u.copy(WORLD_UP).lerp(_n, 0.15).normalize();
-    _a.addScaledVector(_u, 9.6);
+    _a.addScaledVector(_u, 13.8);
     T.jet = Math.max(0, T.jet - 0.28 * dt);
     T.jetDelay = 0.85;
     T.jetting = true;
@@ -331,7 +331,7 @@ function stepTank(dt, c) {
 
   // hard floor
   const gh2 = heightAt(pos.x, pos.z), minY = gh2 + 1.0;
-  if (pos.y < minY) { pos.y = minY; if (vel.y < 0) { if (vel.y < -9) game.shake = Math.max(game.shake, 0.45); vel.y *= -0.1; } }
+  if (pos.y < minY) { pos.y = minY; if (vel.y < 0) { if (vel.y < -12) game.shake = Math.max(game.shake, 0.45); vel.y *= -0.1; } }
   const lim = HALF - 30;
   if (Math.abs(pos.x) > lim) { pos.x = clamp(pos.x, -lim, lim); vel.x = 0; }
   if (Math.abs(pos.z) > lim) { pos.z = clamp(pos.z, -lim, lim); vel.z = 0; }
@@ -355,7 +355,7 @@ function stepTank(dt, c) {
     const a = Math.random() * 6.283, r = 1 + Math.random() * 2.2;
     const x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r;
     const sp = 2 + Math.random() * (T.jetting ? 12 : 6);
-    dust.emit(x, heightAt(x, z) + 0.1, z, Math.cos(a) * sp + vel.x * 0.4, 1.5 + Math.random() * 4.2, Math.sin(a) * sp + vel.z * 0.4, 2.4 + Math.random() * 2.5, 0.5 + Math.random() * 0.85, 0.42, 0.46, 0.53, 0.5);
+    dust.emit(x, heightAt(x, z) + 0.1, z, Math.cos(a) * sp + vel.x * 0.4, 2.0 + Math.random() * 5.0, Math.sin(a) * sp + vel.z * 0.4, 2.2 + Math.random() * 2.2, 0.5 + Math.random() * 0.85, 0.42, 0.46, 0.53, 0.5);
   }
 }
 
@@ -369,15 +369,15 @@ function stepFoot(dt) {
   if (_a.lengthSq() > 1) _a.normalize();
   _a.multiplyScalar(speed);
   const steep = _n.y < 0.62;
-  const rate = P.grounded ? 10 : 1.4;
+  const rate = P.grounded ? 10 : 1.8;
   P.vel.x += (_a.x - P.vel.x) * Math.min(1, rate * dt); P.vel.z += (_a.z - P.vel.z) * Math.min(1, rate * dt);
   if (P.grounded && steep) { P.vel.x += _n.x * 6 * dt; P.vel.z += _n.z * 6 * dt; }
   P.vel.y -= GRAV * dt;
 
   P.jetting = false;
   if (keys.has('Space')) {
-    if (P.grounded) { P.vel.y = 3.9; P.grounded = false; }
-    else if (P.jet > 0.01) { P.vel.y += 6.4 * dt; P.jet = Math.max(0, P.jet - 0.34 * dt); P.jetDelay = 0.85; P.jetting = true; }
+    if (P.grounded) { P.vel.y = 5.6; P.grounded = false; }
+    else if (P.jet > 0.01) { P.vel.y += 9.8 * dt; P.jet = Math.max(0, P.jet - 0.34 * dt); P.jetDelay = 0.85; P.jetting = true; }
   }
   if (!P.jetting) { P.jetDelay -= dt; if (P.jetDelay <= 0) P.jet = Math.min(1, P.jet + (P.grounded ? 0.32 : 0.06) * dt); }
 
@@ -786,11 +786,20 @@ function hudState() {
 
   const blips = [];
   const s = Math.sin(aimYaw), c = Math.cos(aimYaw);
-  const rel = (x, z) => ({ f: (x - ref.x) * s + (z - ref.z) * c, l: (x - ref.x) * c - (z - ref.z) * s });
-  for (const d of deposits) if (d.amount > 0) blips.push({ ...rel(d.x, d.z), color: '#6ff0ff', size: 3.5 });
-  for (const t of scenario.targets) if (t.alive) blips.push({ ...rel(t.pos.x, t.pos.z), color: t.kind === 'drone' ? '#ff4d3d' : '#ffb347', size: 4 });
-  blips.push({ ...rel(ark.group.position.x, ark.group.position.z), color: '#8899aa', size: 5 });
-  if (!tank_) blips.push({ ...rel(T.pos.x, T.pos.z), color: '#ffb347', size: 5 });
+  const cy = heightAt(ref.x, ref.z);
+  const rel = (x, z, wy) => {
+    const gy = heightAt(x, z);
+    return {
+      f: (x - ref.x) * s + (z - ref.z) * c,
+      l: (x - ref.x) * c - (z - ref.z) * s,
+      y: (wy !== undefined ? wy : gy) - cy,
+      gy: gy - cy,
+    };
+  };
+  for (const d of deposits) if (d.amount > 0) blips.push({ ...rel(d.x, d.z, d.y + 2), color: '#55f5ff', size: 4.2, shape: 'diamond' });
+  for (const t of scenario.targets) if (t.alive) blips.push({ ...rel(t.pos.x, t.pos.z, t.pos.y), color: t.kind === 'drone' ? '#ff4438' : '#3dff70', size: 4.8, shape: t.kind === 'drone' ? 'circle' : 'square' });
+  blips.push({ ...rel(ark.group.position.x, ark.group.position.z, ark.group.position.y), color: '#d8e4ec', size: 5.5, shape: 'square' });
+  if (!tank_) blips.push({ ...rel(T.pos.x, T.pos.z, T.pos.y), color: '#ffb347', size: 5.5, shape: 'diamond' });
 
   // Project live enemy/destructible targets for tactical HUD brackets
   const hudTargets = [];
@@ -818,14 +827,16 @@ function hudState() {
     if (near) prompt = 'HOLD [E] TO MINE LUMENITE  (OR SHOOT CRYSTALS)';
   }
 
-  const agl = (tank_ ? T.pos.y : P.pos.y) - heightAt(ref.x, ref.z);
+  const agl = (tank_ ? T.pos.y : P.pos.y) - cy;
   return {
     w, h, mode: game.mode, thirdPerson: game.thirdPerson, threatVision: game.threatVision,
     ads: game.mode === 'foot' && game.adsBlend > 0.45,
     time, heading, speed: tank_ ? T.speed : Math.hypot(P.vel.x, P.vel.z), agl,
     jet: tank_ ? T.jet : P.jet, o2: P.o2, ammo: T.ammo, reload: Math.max(0, T.reload / RELOAD),
     laserEnergy: P.laserEnergy, hitMarker: game.hitMarker,
-    lumen: game.lumen, blips, radarRange: 450, prompt, msgs: game.msgs, mining: P.mining,
+    lumen: game.lumen, blips, radarRange: 420,
+    radar3d: { cx: ref.x, cz: ref.z, cy, yaw: aimYaw, heightAt },
+    prompt, msgs: game.msgs, mining: P.mining,
     fade: game.fade, locked: locked || NOLOCK, showHints,
     traj: tank_ ? trajectory() : null,
     targets: hudTargets,
